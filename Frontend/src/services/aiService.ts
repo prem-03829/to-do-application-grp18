@@ -1,4 +1,5 @@
 import { apiClient } from '../lib/api';
+import { DailyPlanResponse } from '../types';
 
 export interface ParsedTask {
   title: string;
@@ -25,5 +26,17 @@ export const aiService = {
   async describeTask(title: string): Promise<string> {
     const response = await apiClient.post<{ description: string }>('/ai/describe-task', { title });
     return response.data.description;
+  },
+
+  /**
+   * Request a daily plan timetable from Groq (with Gemini fallback)
+   * for the user's uncompleted tasks.
+   */
+  async dailyPlan(startTime?: string, endTime?: string): Promise<DailyPlanResponse> {
+    const payload: { startTime?: string; endTime?: string } = {};
+    if (startTime) payload.startTime = startTime;
+    if (endTime) payload.endTime = endTime;
+    const response = await apiClient.post<DailyPlanResponse>('/ai/daily-plan', payload);
+    return response.data;
   },
 };

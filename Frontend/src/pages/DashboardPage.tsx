@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useOutletContext, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTasks, useDashboardStats } from '../hooks/useTasks';
 import { StatCard } from '../components/dashboard/StatCard';
 import { ProductivityChart } from '../components/dashboard/ProductivityChart';
 import { UpcomingTasks } from '../components/dashboard/UpcomingTasks';
+import { DailyPlanModal } from '../components/dashboard/DailyPlanModal';
 import { Button } from '../components/ui/Button';
 import { AppLayoutContextType } from '../components/layout/AppLayout';
 import {
@@ -15,6 +16,7 @@ import {
   ListTodo,
   Sparkles,
   ArrowRight,
+  CalendarCheck,
 } from 'lucide-react';
 
 export const DashboardPage: React.FC = () => {
@@ -24,6 +26,7 @@ export const DashboardPage: React.FC = () => {
 
   const { data: tasks = [] } = useTasks();
   const { data: stats } = useDashboardStats();
+  const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
 
   // Dynamic greeting based on current hour
   const getGreeting = () => {
@@ -68,6 +71,14 @@ export const DashboardPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2.5">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setIsPlanModalOpen(true)}
+            leftIcon={<CalendarCheck className="w-4 h-4 text-indigo-600" />}
+          >
+            Plan My Day
+          </Button>
           <Link to="/tasks">
             <Button variant="secondary" size="sm" rightIcon={<ArrowRight className="w-3.5 h-3.5" />}>
               View All Tasks
@@ -126,6 +137,14 @@ export const DashboardPage: React.FC = () => {
       <UpcomingTasks
         tasks={tasks}
         onToggleStatus={handleToggleStatus}
+        onViewTask={openDetailModal}
+      />
+
+      {/* AI Daily Schedule Planner Modal */}
+      <DailyPlanModal
+        isOpen={isPlanModalOpen}
+        onClose={() => setIsPlanModalOpen(false)}
+        tasks={tasks}
         onViewTask={openDetailModal}
       />
     </div>

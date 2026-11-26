@@ -64,3 +64,17 @@ export interface UserProgress {
   inProgressCount: number;
   completionRate: number;
 }
+
+export interface DailyPlanItem {
+  taskId: string | number;
+  start: string; // HH:MM
+  end: string;   // HH:MM
+  note: string;
+}
+
+export interface DailyPlanResponse {
+  summary: string;
+  plan: DailyPlanItem[];
+  provider: 'groq' | 'gemini' | 'none' | string;
+}
+
