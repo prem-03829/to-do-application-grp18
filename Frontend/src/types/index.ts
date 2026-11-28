@@ -78,3 +78,42 @@ export interface DailyPlanResponse {
   provider: 'groq' | 'gemini' | 'none' | string;
 }
 
+export interface AdminSummaryAttention {
+  name: string;
+  reason: string;
+}
+
+export interface AdminSummaryContent {
+  headline: string;
+  highlights: string[];
+  needsAttention: AdminSummaryAttention[];
+}
+
+export interface AdminSummaryStats {
+  totals: {
+    totalUsers: number;
+    totalTasks: number;
+    pending: number;
+    in_progress: number;
+    completed: number;
+    overdue: number;
+    completionRate: number;
+  };
+  users: Array<{
+    id: string;
+    name: string;
+    total: number;
+    pending: number;
+    in_progress: number;
+    completed: number;
+    overdue: number;
+  }>;
+}
+
+export interface AdminSummaryResponse {
+  summary: AdminSummaryContent;
+  stats: AdminSummaryStats;
+  provider: 'gemini' | 'groq' | 'none' | string;
+}
+
+

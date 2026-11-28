@@ -47,6 +47,17 @@ class DailyPlanResponseSchema(BaseModel):
     plan: list[DailyPlanItemSchema] = Field(description="Ordered list of scheduled task items without overlaps")
 
 
+class AdminSummaryAttentionSchema(BaseModel):
+    name: str = Field(description="Name of the team member needing attention (must match given user name)")
+    reason: str = Field(description="Short factual reason based on numbers (e.g. overdue tasks or high pending load, max 120 chars)")
+
+
+class AdminSummaryResponseSchema(BaseModel):
+    headline: str = Field(description="One-sentence neutral, factual executive summary of team workload and completion status (max 200 chars)")
+    highlights: list[str] = Field(description="3 to 5 short factual bullet strings describing workload patterns and statistics (max 150 chars each)")
+    needsAttention: list[AdminSummaryAttentionSchema] = Field(default=[], description="List of members needing attention based strictly on numbers, max 5")
+
+
 def _get_gemini_client() -> tuple[genai.Client, str]:
     """Initialize and return the Gemini client and model name.
     
@@ -493,5 +504,225 @@ def daily_plan(tasks: list[dict], start_time: str = "09:00", end_time: str = "18
     return {
         "summary": summary,
         "plan": validated_plan,
+        "provider": provider,
+    }
+
+
+def _call_gemini_admin_summary(prompt: str) -> dict:
+    """Call Gemini API for admin summary with structured JSON output and 15s timeout."""
+    client, model_name = _get_gemini_client()
+
+    config = types.GenerateContentConfig(
+        response_mime_type="application/json",
+        response_schema=AdminSummaryResponseSchema,
+        temperature=0.2,
+    )
+
+    response = client.models.generate_content(
+        model=model_name,
+        contents=prompt,
+        config=config,
+    )
+
+    raw_data = None
+    if hasattr(response, "parsed") and response.parsed is not None:
+        if isinstance(response.parsed, BaseModel):
+            raw_data = response.parsed.model_dump()
+        elif isinstance(response.parsed, dict):
+            raw_data = response.parsed
+
+    if not raw_data and response.text:
+        cleaned = response.text.strip()
+        if cleaned.startswith("```json"):
+            cleaned = cleaned[7:]
+        if cleaned.startswith("```"):
+            cleaned = cleaned[3:]
+        if cleaned.endswith("```"):
+            cleaned = cleaned[:-3]
+        raw_data = json.loads(cleaned.strip())
+
+    if not isinstance(raw_data, dict):
+        raise ValueError("Gemini response could not be parsed into an admin summary")
+    return raw_data
+
+
+def _call_groq_admin_summary(prompt: str) -> dict:
+    """Call Groq API fallback for admin summary with structured JSON output and 15s timeout."""
+    api_key = os.getenv("GROQ_API_KEY")
+    if not api_key or not api_key.strip():
+        raise RuntimeError("GROQ_API_KEY is not configured")
+
+    model_name = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+    client = OpenAI(
+        api_key=api_key.strip(),
+        base_url="https://api.groq.com/openai/v1",
+        timeout=15.0,
+    )
+
+    completion = client.chat.completions.create(
+        model=model_name,
+        messages=[
+            {
+                "role": "system",
+                "content": (
+                    "You are a neutral management analytics assistant. You generate factual executive "
+                    "workload summaries strictly using provided aggregate numbers without judging people. "
+                    "You must return valid JSON strictly adhering to schema: "
+                    "{headline: string, highlights: string[], needsAttention: [{name: string, reason: string}]}."
+                ),
+            },
+            {"role": "user", "content": prompt},
+        ],
+        response_format={"type": "json_object"},
+        temperature=0.2,
+    )
+
+    raw_text = completion.choices[0].message.content or ""
+    cleaned = raw_text.strip()
+    if cleaned.startswith("```json"):
+        cleaned = cleaned[7:]
+    if cleaned.startswith("```"):
+        cleaned = cleaned[3:]
+    if cleaned.endswith("```"):
+        cleaned = cleaned[:-3]
+    return json.loads(cleaned.strip())
+
+
+def admin_summary(stats: dict) -> dict:
+    """Generate an executive summary of team progress from aggregate statistics.
+
+    - Input: ONLY aggregated numbers (never task titles or descriptions).
+    - Provider fallback: Gemini first, fall back to Groq if Gemini call fails or key is missing.
+    - 15 second timeout.
+    - Validates result: types, list sizes (highlights 3-5, needsAttention max 5), string lengths,
+      and verifies that every name in needsAttention exists in the input users list.
+    - Returns {"summary": {...}, "provider": "gemini"|"groq"}.
+    - Does not save anything to the database.
+    - Never logs or exposes any API key.
+    """
+    users = stats.get("users") or []
+    totals = stats.get("totals") or {}
+
+    valid_user_names = {str(u.get("name") or "").strip() for u in users if u.get("name")}
+
+    users_lines = []
+    for u in users:
+        uname = u.get("name", "Unknown")
+        total_t = u.get("total", 0)
+        pending_t = u.get("pending", 0)
+        in_prog_t = u.get("in_progress", 0)
+        completed_t = u.get("completed", 0)
+        overdue_t = u.get("overdue", 0)
+        users_lines.append(
+            f"- User: {uname} | Total: {total_t} | Pending: {pending_t} | In Progress: {in_prog_t} | Completed: {completed_t} | Overdue: {overdue_t}"
+        )
+
+    users_text = "\n".join(users_lines) if users_lines else "No users registered."
+
+    prompt = (
+        "Analyze the following team task metrics and produce an executive summary.\n\n"
+        "Rules:\n"
+        "1. Base your analysis STRICTLY and ONLY on the numbers provided below.\n"
+        "2. Do NOT invent facts, names, or numbers. Do NOT assume tasks or project types.\n"
+        "3. Be completely neutral, objective, and factual. Do NOT criticize or express emotional judgment about people.\n"
+        "4. In 'needsAttention', identify up to 5 members with overdue tasks or disproportionately heavy pending queues. "
+        "Every 'name' must be an exact user name from the provided list. Reason must be concise and factual (e.g. '3 tasks overdue').\n"
+        "5. 'headline': exactly 1 sentence summarizing the overall state of team completion.\n"
+        "6. 'highlights': 3 to 5 short bullet points highlighting key statistics or ratios.\n\n"
+        "Overall Totals:\n"
+        f"Total Members: {totals.get('totalUsers', len(users))} | Total Tasks: {totals.get('totalTasks', 0)} | "
+        f"Pending: {totals.get('pending', 0)} | In Progress: {totals.get('in_progress', 0)} | "
+        f"Completed: {totals.get('completed', 0)} | Overdue: {totals.get('overdue', 0)} | "
+        f"Completion Rate: {totals.get('completionRate', 0)}%\n\n"
+        f"Member Breakdown:\n{users_text}\n\n"
+        "JSON Response Schema:\n"
+        "{\n"
+        '  "headline": "Team has completed X% of tasks with Y in progress.",\n'
+        '  "highlights": ["Highlight 1", "Highlight 2", "Highlight 3"],\n'
+        '  "needsAttention": [{"name": "Exact Name", "reason": "Short factual reason"}]\n'
+        "}"
+    )
+
+    raw_result = None
+    provider = None
+    errors = []
+
+    # 1. Gemini first
+    try:
+        raw_result = _call_gemini_admin_summary(prompt)
+        provider = "gemini"
+    except Exception as e:
+        errors.append(f"Gemini failed: {str(e)}")
+
+    # 2. Groq fallback
+    if not raw_result:
+        try:
+            raw_result = _call_groq_admin_summary(prompt)
+            provider = "groq"
+        except Exception as e:
+            errors.append(f"Groq failed: {str(e)}")
+
+    if not raw_result or not isinstance(raw_result, dict):
+        raise RuntimeError(f"All AI providers failed: {'; '.join(errors)}")
+
+    # Strict output validation
+    headline = str(raw_result.get("headline") or "").strip()
+    if not headline:
+        headline = (
+            f"Team is tracking {totals.get('totalTasks', 0)} total tasks across "
+            f"{totals.get('totalUsers', len(users))} members with a {totals.get('completionRate', 0)}% completion rate."
+        )
+    if len(headline) > 250:
+        headline = headline[:250].strip()
+
+    raw_highlights = raw_result.get("highlights")
+    highlights = []
+    if isinstance(raw_highlights, list):
+        for h in raw_highlights:
+            if isinstance(h, str) and h.strip():
+                clean_h = h.strip()
+                if len(clean_h) > 200:
+                    clean_h = clean_h[:200].strip()
+                highlights.append(clean_h)
+            if len(highlights) >= 5:
+                break
+
+    # Ensure 3-5 highlights
+    if len(highlights) < 3:
+        if totals.get("totalTasks", 0) > 0:
+            default_h = [
+                f"{totals.get('completed', 0)} of {totals.get('totalTasks', 0)} tasks have been completed.",
+                f"{totals.get('in_progress', 0)} tasks are currently underway.",
+                f"{totals.get('overdue', 0)} tasks are currently past their due date.",
+            ]
+            for dh in default_h:
+                if dh not in highlights and len(highlights) < 5:
+                    highlights.append(dh)
+
+    raw_attention = raw_result.get("needsAttention")
+    needs_attention = []
+    if isinstance(raw_attention, list):
+        for item in raw_attention:
+            if not isinstance(item, dict):
+                continue
+            name = str(item.get("name") or "").strip()
+            reason = str(item.get("reason") or "").strip()
+            # Validate name exists in caller input
+            if name not in valid_user_names:
+                continue
+            if len(reason) > 150:
+                reason = reason[:150].strip()
+            if not reason:
+                reason = "Review workload balance."
+            needs_attention.append({"name": name, "reason": reason})
+            if len(needs_attention) >= 5:
+                break
+
+    return {
+        "summary": {
+            "headline": headline,
+            "highlights": highlights,
+            "needsAttention": needs_attention,
+        },
         "provider": provider,
     }

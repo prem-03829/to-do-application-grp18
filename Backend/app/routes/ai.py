@@ -1,12 +1,17 @@
 import collections
+import datetime
 import re
 import time
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import jwt_required
+from sqlalchemy import case, func
 
+from app.database import db
 from app.models.task import Task
+from app.models.user import User
 from app.routes.helpers import err, uid
-from app.services.ai_service import daily_plan, describe_task, parse_task
+from app.services.ai_service import admin_summary, daily_plan, describe_task, parse_task
+from app.services.auth_service import get_user_by_id
 
 ai_bp = Blueprint("ai", __name__)
 
@@ -175,3 +180,166 @@ def daily_plan_endpoint():
     except Exception as e:
         # Never log or expose API keys or internal stack traces
         return err(f"Daily plan generation failed: {str(e)}", 502)
+
+
+@ai_bp.get("/admin-summary", strict_slashes=False)
+@jwt_required()
+def admin_summary_endpoint():
+    """Generate an executive AI summary of team progress and workload for administrators.
+    
+    - Requires valid JWT and caller must have role 'admin' in the database (403 otherwise).
+    - Rate limited using the existing per-user AI rate limit.
+    - Aggregates metrics using MySQL-compatible SQL queries without loading task titles/descriptions.
+    - Returns {"summary": {...}, "stats": {...}, "provider": "..."}.
+    - Does NOT save anything to the database.
+    """
+    current_uid = uid()
+    caller = get_user_by_id(current_uid)
+    if not caller or caller.role != "admin":
+        return err("Admin access only", 403)
+
+    limit_err = _check_rate_limit(current_uid)
+    if limit_err:
+        return limit_err
+
+    # Query all non-admin users
+    non_admin_users = User.query.filter(User.role == "user").order_by(User.name.asc()).all()
+
+    today_date = datetime.date.today()
+
+    if not non_admin_users:
+        stats_payload = {
+            "totals": {
+                "totalUsers": 0,
+                "totalTasks": 0,
+                "pending": 0,
+                "in_progress": 0,
+                "completed": 0,
+                "overdue": 0,
+                "completionRate": 0,
+            },
+            "users": [],
+        }
+        return jsonify(
+            summary={
+                "headline": "No registered team members found to summarize.",
+                "highlights": [
+                    "There are currently 0 non-admin team members registered.",
+                    "No task workloads are active.",
+                    "System is ready for team onboarding.",
+                ],
+                "needsAttention": [],
+            },
+            stats=stats_payload,
+            provider="none",
+        ), 200
+
+    user_ids = [u.id for u in non_admin_users]
+
+    # MySQL-compatible aggregation using conditional counts
+    # Overdue: due_date is not null, due_date < today_date, and status != 'completed'
+    agg_query = (
+        db.session.query(
+            Task.user_id,
+            func.count(Task.id).label("total"),
+            func.sum(case((Task.status == "pending", 1), else_=0)).label("pending"),
+            func.sum(case((Task.status == "in_progress", 1), else_=0)).label("in_progress"),
+            func.sum(case((Task.status == "completed", 1), else_=0)).label("completed"),
+            func.sum(
+                case(
+                    (
+                        (Task.due_date.isnot(None))
+                        & (Task.due_date < today_date)
+                        & (Task.status != "completed"),
+                        1,
+                    ),
+                    else_=0,
+                )
+            ).label("overdue"),
+        )
+        .filter(Task.user_id.in_(user_ids))
+        .group_by(Task.user_id)
+        .all()
+    )
+
+    agg_by_user = {row[0]: row for row in agg_query}
+
+    users_stats = []
+    tot_tasks = 0
+    tot_pending = 0
+    tot_in_progress = 0
+    tot_completed = 0
+    tot_overdue = 0
+
+    for u in non_admin_users:
+        row = agg_by_user.get(u.id)
+        if row:
+            t_count = int(row.total or 0)
+            p_count = int(row.pending or 0)
+            ip_count = int(row.in_progress or 0)
+            c_count = int(row.completed or 0)
+            od_count = int(row.overdue or 0)
+        else:
+            t_count = p_count = ip_count = c_count = od_count = 0
+
+        tot_tasks += t_count
+        tot_pending += p_count
+        tot_in_progress += ip_count
+        tot_completed += c_count
+        tot_overdue += od_count
+
+        users_stats.append({
+            "id": str(u.id),
+            "name": u.name,
+            "total": t_count,
+            "pending": p_count,
+            "in_progress": ip_count,
+            "completed": c_count,
+            "overdue": od_count,
+        })
+
+    completion_rate = round((tot_completed / tot_tasks) * 100) if tot_tasks > 0 else 0
+
+    totals_stats = {
+        "totalUsers": len(non_admin_users),
+        "totalTasks": tot_tasks,
+        "pending": tot_pending,
+        "in_progress": tot_in_progress,
+        "completed": tot_completed,
+        "overdue": tot_overdue,
+        "completionRate": completion_rate,
+    }
+
+    stats_payload = {
+        "totals": totals_stats,
+        "users": users_stats,
+    }
+
+    # If no tasks exist at all, return friendly summary directly without calling AI
+    if tot_tasks == 0:
+        return jsonify(
+            summary={
+                "headline": f"All {len(non_admin_users)} team members have a clean slate with 0 tasks logged.",
+                "highlights": [
+                    f"There are {len(non_admin_users)} active team members ready for task allocation.",
+                    "No pending or overdue workloads currently exist.",
+                    "Team backlog is completely clear.",
+                ],
+                "needsAttention": [],
+            },
+            stats=stats_payload,
+            provider="none",
+        ), 200
+
+    try:
+        result = admin_summary(stats_payload)
+        return jsonify(
+            summary=result["summary"],
+            stats=stats_payload,
+            provider=result["provider"],
+        ), 200
+    except ValueError as e:
+        return err(str(e), 400)
+    except Exception as e:
+        # Never log or expose API keys or internal stack traces
+        return err(f"Admin summary generation failed: {str(e)}", 502)

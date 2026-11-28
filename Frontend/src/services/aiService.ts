@@ -1,5 +1,5 @@
 import { apiClient } from '../lib/api';
-import { DailyPlanResponse } from '../types';
+import { AdminSummaryResponse, DailyPlanResponse } from '../types';
 
 export interface ParsedTask {
   title: string;
@@ -37,6 +37,15 @@ export const aiService = {
     if (startTime) payload.startTime = startTime;
     if (endTime) payload.endTime = endTime;
     const response = await apiClient.post<DailyPlanResponse>('/ai/daily-plan', payload);
+    return response.data;
+  },
+
+  /**
+   * Request an executive team progress summary for administrators.
+   * Only accessible to logged-in admin users.
+   */
+  async adminSummary(): Promise<AdminSummaryResponse> {
+    const response = await apiClient.get<AdminSummaryResponse>('/ai/admin-summary');
     return response.data;
   },
 };
