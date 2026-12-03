@@ -6,6 +6,7 @@ import {
   TaskFiltersState,
   DashboardStats,
   UserProgress,
+  TaskReassignmentRecord,
 } from '../types';
 import { mockTaskService } from './mock/mockTasks';
 import { isDueToday, isUpcoming } from '../lib/utils';
@@ -114,13 +115,26 @@ export const taskService = {
   },
 
   // Admin: reassign a task from one user to another
-  async reassignTask(id: string, userId: string): Promise<Task> {
+  async reassignTask(id: string, userId: string, reason?: string): Promise<Task> {
     if (USE_MOCK) {
       return mockTaskService.updateTask(id, { userId });
     }
-    const response = await apiClient.patch<Task>(`/admin/tasks/${id}/reassign`, {
-      userId,
-    });
+    const payload: { userId: string; reason?: string } = { userId };
+    if (reason && reason.trim()) {
+      payload.reason = reason.trim();
+    }
+    const response = await apiClient.patch<Task>(`/admin/tasks/${id}/reassign`, payload);
+    return response.data;
+  },
+
+  // Admin: fetch reassignment audit history for a task
+  async getTaskReassignments(id: string): Promise<TaskReassignmentRecord[]> {
+    if (USE_MOCK) {
+      return [];
+    }
+    const response = await apiClient.get<TaskReassignmentRecord[]>(
+      `/admin/tasks/${id}/reassignments`
+    );
     return response.data;
   },
 };

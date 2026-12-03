@@ -64,3 +64,13 @@ export interface UserProgress {
   inProgressCount: number;
   completionRate: number;
 }
+
+export interface TaskReassignmentRecord {
+  id: string;
+  taskId: string;
+  fromUser: { id: string; name: string } | null;
+  toUser: { id: string; name: string } | null;
+  reassignedBy: { id: string; name: string } | null;
+  reason: string;
+  reassignedAt: string;
+}

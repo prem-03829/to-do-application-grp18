@@ -9,6 +9,7 @@ import {
   DashboardStats,
   UserProgress,
   User,
+  TaskReassignmentRecord,
 } from '../types';
 
 export const TASK_KEYS = {
@@ -17,6 +18,7 @@ export const TASK_KEYS = {
   list: (filters?: Partial<TaskFiltersState>) => [...TASK_KEYS.lists(), filters] as const,
   details: () => [...TASK_KEYS.all, 'detail'] as const,
   detail: (id: string) => [...TASK_KEYS.details(), id] as const,
+  reassignments: (id: string) => [...TASK_KEYS.all, 'reassignments', id] as const,
   stats: () => ['dashboard-stats'] as const,
   teamProgress: () => ['team-progress'] as const,
   users: () => ['users'] as const,
@@ -116,15 +118,24 @@ export function useToggleTaskStatus() {
   });
 }
 
+export function useTaskReassignments(id?: string) {
+  return useQuery<TaskReassignmentRecord[], Error>({
+    queryKey: TASK_KEYS.reassignments(id || ''),
+    queryFn: () => (id ? taskService.getTaskReassignments(id) : Promise.resolve([])),
+    enabled: !!id,
+  });
+}
+
 export function useReassignTask() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ id, userId }: { id: string; userId: string }) =>
-      taskService.reassignTask(id, userId),
+    mutationFn: ({ id, userId, reason }: { id: string; userId: string; reason?: string }) =>
+      taskService.reassignTask(id, userId, reason),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: TASK_KEYS.all });
       queryClient.invalidateQueries({ queryKey: TASK_KEYS.detail(variables.id) });
+      queryClient.invalidateQueries({ queryKey: TASK_KEYS.reassignments(variables.id) });
       queryClient.invalidateQueries({ queryKey: TASK_KEYS.stats() });
       queryClient.invalidateQueries({ queryKey: TASK_KEYS.teamProgress() });
     },

@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Task, User } from '../../types';
+import { useTaskReassignments } from '../../hooks/useTasks';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
+import { Input } from '../ui/Input';
 import { Select } from '../ui/Select';
 import { TaskPriorityBadge } from './TaskPriorityBadge';
 import { TaskStatusBadge } from './TaskStatusBadge';
-import { ArrowRightLeft, UserRound } from 'lucide-react';
+import { ArrowRightLeft, History, UserRound } from 'lucide-react';
 
 interface ReassignTaskModalProps {
   task: Task | null;
@@ -13,7 +15,7 @@ interface ReassignTaskModalProps {
   teamMembers: User[];
   isOpen: boolean;
   onClose: () => void;
-  onConfirm: (taskId: string, newUserId: string) => Promise<void>;
+  onConfirm: (taskId: string, newUserId: string, reason?: string) => Promise<void>;
   isLoading?: boolean;
 }
 
@@ -27,13 +29,21 @@ export const ReassignTaskModal: React.FC<ReassignTaskModalProps> = ({
   isLoading = false,
 }) => {
   const [selectedUserId, setSelectedUserId] = useState('');
+  const [reason, setReason] = useState('');
+
+  const { data: reassignmentHistory = [] } = useTaskReassignments(
+    isOpen && task ? task.id : undefined
+  );
 
   const currentOwnerId = currentAssignee?.id || task?.userId;
-  const availableMembers = teamMembers.filter((member) => member.id !== currentOwnerId);
+  const availableMembers = teamMembers.filter(
+    (member) => member.id !== currentOwnerId && member.role !== 'admin'
+  );
 
   useEffect(() => {
     if (isOpen) {
       setSelectedUserId('');
+      setReason('');
     }
   }, [isOpen, task?.id]);
 
@@ -42,7 +52,7 @@ export const ReassignTaskModal: React.FC<ReassignTaskModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedUserId) return;
-    await onConfirm(task.id, selectedUserId);
+    await onConfirm(task.id, selectedUserId, reason.trim() || undefined);
   };
 
   return (
@@ -96,25 +106,65 @@ export const ReassignTaskModal: React.FC<ReassignTaskModalProps> = ({
 
         {/* New Assignee Selector */}
         {availableMembers.length > 0 ? (
-          <Select
-            label="Reassign To *"
-            value={selectedUserId}
-            onChange={(e) => setSelectedUserId(e.target.value)}
-            disabled={isLoading}
-            required
-          >
-            <option value="" disabled>
-              Select a team member...
-            </option>
-            {availableMembers.map((member) => (
-              <option key={member.id} value={member.id}>
-                {member.name} ({member.email})
+          <>
+            <Select
+              label="Reassign To *"
+              value={selectedUserId}
+              onChange={(e) => setSelectedUserId(e.target.value)}
+              disabled={isLoading}
+              required
+            >
+              <option value="" disabled>
+                Select a team member...
               </option>
-            ))}
-          </Select>
+              {availableMembers.map((member) => (
+                <option key={member.id} value={member.id}>
+                  {member.name} ({member.email})
+                </option>
+              ))}
+            </Select>
+
+            <Input
+              label="Reason (Optional)"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="e.g. Rebalancing workload or assignee on leave"
+              maxLength={255}
+              disabled={isLoading}
+              helperText={`${reason.length}/255 characters`}
+            />
+          </>
         ) : (
           <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800">
             No other team members are available to reassign this task to.
+          </div>
+        )}
+
+        {/* Recent Reassignment History */}
+        {reassignmentHistory.length > 0 && (
+          <div className="space-y-1.5 pt-1">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 tracking-wide uppercase">
+              <History className="w-3.5 h-3.5 text-slate-400" />
+              <span>Reassignment History</span>
+            </div>
+            <div className="max-h-32 overflow-y-auto space-y-1.5 pr-1">
+              {reassignmentHistory.map((entry) => (
+                <div
+                  key={entry.id}
+                  className="p-2.5 rounded-lg bg-slate-50 border border-slate-200/70 text-[11px] text-slate-600 space-y-0.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-800">
+                      {entry.fromUser?.name || 'Unknown'} &rarr; {entry.toUser?.name || 'Unknown'}
+                    </span>
+                    <span className="text-[10px] text-slate-400 shrink-0">
+                      {new Date(entry.reassignedAt).toLocaleDateString()}
+                    </span>
+                  </div>
+                  {entry.reason && <p className="text-slate-500 italic">"{entry.reason}"</p>}
+                </div>
+              ))}
+            </div>
           </div>
         )}
 

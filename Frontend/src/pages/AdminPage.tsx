@@ -73,9 +73,9 @@ export const AdminPage: React.FC = () => {
 
   const teamMembers = users.length > 0 ? users : teamProgress.map((item) => item.user);
 
-  const handleReassignTask = async (taskId: string, newUserId: string) => {
+  const handleReassignTask = async (taskId: string, newUserId: string, reason?: string) => {
     try {
-      await reassignTaskMutation.mutateAsync({ id: taskId, userId: newUserId });
+      await reassignTaskMutation.mutateAsync({ id: taskId, userId: newUserId, reason });
       const newAssignee = teamMembers.find((m) => m.id === newUserId);
       toast.success(
         newAssignee ? `Task reassigned to ${newAssignee.name}` : 'Task reassigned successfully!'
