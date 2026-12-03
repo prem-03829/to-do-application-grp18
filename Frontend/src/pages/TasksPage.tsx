@@ -4,6 +4,7 @@ import { useTasks, useUsers } from '../hooks/useTasks';
 import { TaskFiltersState } from '../types';
 import { TaskFilters } from '../components/tasks/TaskFilters';
 import { TaskList } from '../components/tasks/TaskList';
+import { QuickAddBar } from '../components/tasks/QuickAddBar';
 import { Button } from '../components/ui/Button';
 import { AppLayoutContextType } from '../components/layout/AppLayout';
 import { Plus, CheckSquare } from 'lucide-react';
@@ -63,6 +64,9 @@ export const TasksPage: React.FC = () => {
           Add New Task
         </Button>
       </div>
+
+      {/* Quick Add Bar with Voice Input */}
+      <QuickAddBar />
 
       {/* Filter Toolbar */}
       <TaskFilters

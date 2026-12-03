@@ -62,3 +62,4 @@ htmlcov/
 # ==============================
 *.log
 logs/
+Backend/benchmarks/results/

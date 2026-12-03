@@ -116,4 +116,22 @@ export interface AdminSummaryResponse {
   provider: 'gemini' | 'groq' | 'none' | string;
 }
 
+export interface ParsedTask {
+  title: string;
+  description: string;
+  priority: 'low' | 'medium' | 'high';
+  status: 'pending' | 'in_progress' | 'completed';
+  due_date: string | null;
+}
+
+export type AssistantIntent = 'add_task' | 'daily_plan' | 'other';
+
+export interface AssistantResponse {
+  intent: AssistantIntent;
+  task?: ParsedTask;
+  reply?: string;
+  provider?: string;
+}
+
+
 

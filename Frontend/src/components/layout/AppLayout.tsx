@@ -6,6 +6,7 @@ import { Modal } from '../ui/Modal';
 import { TaskForm } from '../tasks/TaskForm';
 import { TaskDetailModal } from '../tasks/TaskDetailModal';
 import { DeleteConfirmDialog } from '../tasks/DeleteConfirmDialog';
+import { AssistantChat } from '../assistant/AssistantChat';
 import { Task, CreateTaskInput, TaskStatus } from '../../types';
 import {
   useDashboardStats,
@@ -212,6 +213,9 @@ export const AppLayout: React.FC = () => {
         onConfirm={handleDeleteTask}
         isLoading={deleteTaskMutation.isPending}
       />
+
+      {/* Floating AI Assistant Chat (Normal users only) */}
+      <AssistantChat />
     </div>
   );
 };

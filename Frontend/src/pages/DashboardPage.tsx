@@ -6,6 +6,8 @@ import { StatCard } from '../components/dashboard/StatCard';
 import { ProductivityChart } from '../components/dashboard/ProductivityChart';
 import { UpcomingTasks } from '../components/dashboard/UpcomingTasks';
 import { DailyPlanModal } from '../components/dashboard/DailyPlanModal';
+import { TodayPlanCard } from '../components/dashboard/TodayPlanCard';
+import { useDailyPlan } from '../lib/dailyPlanStore';
 import { Button } from '../components/ui/Button';
 import { AppLayoutContextType } from '../components/layout/AppLayout';
 import {
@@ -26,7 +28,20 @@ export const DashboardPage: React.FC = () => {
 
   const { data: tasks = [] } = useTasks();
   const { data: stats } = useDashboardStats();
+  const { dailyPlan, clearPlan } = useDailyPlan(user?.id);
   const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
+  const [modalTimeWindow, setModalTimeWindow] = useState<{ start: string; end: string }>({
+    start: '09:00',
+    end: '18:00',
+  });
+
+  const handleOpenPlanModal = (startTime?: string, endTime?: string) => {
+    setModalTimeWindow({
+      start: startTime || dailyPlan?.startTime || '09:00',
+      end: endTime || dailyPlan?.endTime || '18:00',
+    });
+    setIsPlanModalOpen(true);
+  };
 
   // Dynamic greeting based on current hour
   const getGreeting = () => {
@@ -74,7 +89,7 @@ export const DashboardPage: React.FC = () => {
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => setIsPlanModalOpen(true)}
+            onClick={() => handleOpenPlanModal()}
             leftIcon={<CalendarCheck className="w-4 h-4 text-indigo-600" />}
           >
             Plan My Day
@@ -130,6 +145,15 @@ export const DashboardPage: React.FC = () => {
         />
       </div>
 
+      {/* Today's Saved AI Daily Plan */}
+      <TodayPlanCard
+        plan={dailyPlan}
+        tasks={tasks}
+        onOpenPlanModal={handleOpenPlanModal}
+        onClearPlan={clearPlan}
+        onViewTask={openDetailModal}
+      />
+
       {/* Interactive Charts: Weekly Velocity & Status Distribution */}
       <ProductivityChart tasks={tasks} />
 
@@ -146,6 +170,8 @@ export const DashboardPage: React.FC = () => {
         onClose={() => setIsPlanModalOpen(false)}
         tasks={tasks}
         onViewTask={openDetailModal}
+        initialStartTime={modalTimeWindow.start}
+        initialEndTime={modalTimeWindow.end}
       />
     </div>
   );

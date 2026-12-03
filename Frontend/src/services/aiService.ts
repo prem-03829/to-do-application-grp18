@@ -1,13 +1,7 @@
 import { apiClient } from '../lib/api';
-import { AdminSummaryResponse, DailyPlanResponse } from '../types';
+import { AdminSummaryResponse, AssistantResponse, DailyPlanResponse, ParsedTask } from '../types';
 
-export interface ParsedTask {
-  title: string;
-  description: string;
-  priority: 'low' | 'medium' | 'high';
-  status: 'pending' | 'in_progress' | 'completed';
-  due_date: string | null;
-}
+export type { ParsedTask };
 
 export const aiService = {
   /**
@@ -46,6 +40,14 @@ export const aiService = {
    */
   async adminSummary(): Promise<AdminSummaryResponse> {
     const response = await apiClient.get<AdminSummaryResponse>('/ai/admin-summary');
+    return response.data;
+  },
+
+  /**
+   * Send a chat message to the floating AI assistant.
+   */
+  async assistant(message: string): Promise<AssistantResponse> {
+    const response = await apiClient.post<AssistantResponse>('/ai/assistant', { message });
     return response.data;
   },
 };

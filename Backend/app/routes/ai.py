@@ -10,7 +10,7 @@ from app.database import db
 from app.models.task import Task
 from app.models.user import User
 from app.routes.helpers import err, uid
-from app.services.ai_service import admin_summary, daily_plan, describe_task, parse_task
+from app.services.ai_service import admin_summary, classify_message, daily_plan, describe_task, parse_task
 from app.services.auth_service import get_user_by_id
 
 ai_bp = Blueprint("ai", __name__)
@@ -343,3 +343,69 @@ def admin_summary_endpoint():
     except Exception as e:
         # Never log or expose API keys or internal stack traces
         return err(f"Admin summary generation failed: {str(e)}", 502)
+
+
+@ai_bp.post("/assistant", strict_slashes=False)
+@jwt_required()
+def assistant_endpoint():
+    """AI Assistant endpoint for floating chat interactions.
+    
+    Expects JSON body: {"message": "string 1 to 500 characters"}
+    Subject to per-user rate limiting (10 req/min).
+    Behavior:
+      - Classifies message into add_task, daily_plan, or other.
+      - If add_task: calls parse_task on the message and returns {"intent": "add_task", "task": {...}, "provider": "..."}
+      - If daily_plan: returns {"intent": "daily_plan"}
+      - If other: returns {"intent": "other", "reply": "...", "provider": "..."}
+    Does NOT save anything to the database.
+    """
+    current_uid = uid()
+    limit_err = _check_rate_limit(current_uid)
+    if limit_err:
+        return limit_err
+
+    body = request.get_json(silent=True) or {}
+    message = body.get("message")
+
+    if message is None or not isinstance(message, str):
+        return err("The 'message' field is required and must be a string.", 400)
+
+    clean_message = message.strip()
+    if len(clean_message) < 1 or len(clean_message) > 500:
+        return err("The 'message' field must be between 1 and 500 characters.", 400)
+
+    try:
+        classification = classify_message(clean_message)
+        intent = classification.get("intent", "other")
+        provider = classification.get("provider", "gemini")
+
+        if intent == "add_task":
+            # Parse task details from message
+            parsed_task = parse_task(clean_message)
+            return jsonify(
+                intent="add_task",
+                task=parsed_task,
+                provider=provider,
+            ), 200
+
+        if intent == "daily_plan":
+            return jsonify(
+                intent="daily_plan",
+            ), 200
+
+        # other intent
+        reply = classification.get(
+            "reply",
+            "I can help you add tasks and plan your day. Try saying 'Add a task' or 'Plan my day'."
+        )
+        return jsonify(
+            intent="other",
+            reply=reply,
+            provider=provider,
+        ), 200
+
+    except ValueError as e:
+        return err(str(e), 400)
+    except Exception as e:
+        # Never log or expose API keys or internal stack traces
+        return err(f"Assistant request failed: {str(e)}", 502)

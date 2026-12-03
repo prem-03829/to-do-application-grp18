@@ -1,9 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { Task, DailyPlanResponse } from '../../types';
 import { aiService } from '../../services/aiService';
+import { useAuth } from '../../context/AuthContext';
+import { dailyPlanStore } from '../../lib/dailyPlanStore';
+import { getRoundedUpStartTime, parseTimeToMinutes } from '../../lib/routeProgress';
 import {
   CalendarDays,
   Clock,
@@ -19,6 +22,8 @@ interface DailyPlanModalProps {
   onClose: () => void;
   tasks: Task[];
   onViewTask?: (task: Task) => void;
+  initialStartTime?: string;
+  initialEndTime?: string;
 }
 
 export const DailyPlanModal: React.FC<DailyPlanModalProps> = ({
@@ -26,22 +31,73 @@ export const DailyPlanModal: React.FC<DailyPlanModalProps> = ({
   onClose,
   tasks,
   onViewTask,
+  initialStartTime,
+  initialEndTime,
 }) => {
-  const [startTime, setStartTime] = useState('09:00');
-  const [endTime, setEndTime] = useState('18:00');
+  const { user } = useAuth();
+
+  const getDefaultTimes = () => {
+    const rounded = getRoundedUpStartTime();
+    const defaultStart = initialStartTime || rounded.time;
+    const defaultEnd = initialEndTime || '18:00';
+    return { start: defaultStart, end: defaultEnd };
+  };
+
+  const [startTime, setStartTime] = useState(() => getDefaultTimes().start);
+  const [endTime, setEndTime] = useState(() => getDefaultTimes().end);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [planData, setPlanData] = useState<DailyPlanResponse | null>(null);
+
+  // Sync initial times if modal re-opens with new props
+  useEffect(() => {
+    if (isOpen) {
+      if (initialStartTime) {
+        setStartTime(initialStartTime);
+      } else {
+        const rounded = getRoundedUpStartTime();
+        setStartTime(rounded.time);
+      }
+
+      if (initialEndTime) {
+        setEndTime(initialEndTime);
+      } else {
+        setEndTime('18:00');
+      }
+    }
+  }, [isOpen, initialStartTime, initialEndTime]);
 
   const activeTasks = tasks.filter((t) => t.status !== 'completed');
   const taskMap = new Map(tasks.map((t) => [String(t.id), t]));
 
   const handleGeneratePlan = async () => {
     setError(null);
+
+    const startMin = parseTimeToMinutes(startTime);
+    const endMin = parseTimeToMinutes(endTime);
+
+    if (startMin === null || endMin === null) {
+      setError('Please provide valid start and end times in HH:MM format.');
+      return;
+    }
+
+    if (endMin <= startMin) {
+      setError('Please pick an end time later than the start time.');
+      return;
+    }
+
     setLoading(true);
     try {
       const res = await aiService.dailyPlan(startTime, endTime);
       setPlanData(res);
+      // Auto-save to dailyPlanStore
+      dailyPlanStore.save(user?.id, {
+        startTime,
+        endTime,
+        summary: res.summary,
+        provider: res.provider,
+        plan: res.plan,
+      });
     } catch (err: any) {
       const msg =
         err?.response?.data?.error ||
