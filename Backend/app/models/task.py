@@ -35,3 +35,15 @@ class Task(db.Model):
             "dueDate": self.due_date.isoformat() if self.due_date else "",
             "createdAt": self.created_at.isoformat(),
         }
+
+
+class TaskReassignment(db.Model):
+    """History of who a task was moved from and to, and which admin did it."""
+    __tablename__ = "task_reassignments"
+    id = db.Column(db.Integer, primary_key=True)
+    task_id = db.Column(db.Integer, db.ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False)
+    from_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
+    to_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
+    reassigned_by = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
+    reason = db.Column(db.String(255))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
