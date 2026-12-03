@@ -46,34 +46,38 @@ def add_task():
     return jsonify(task.to_dict()), 201
 
 
+def _find_task(task_id: int):
+    """Look up a task by ID for admins, or scoped to the logged-in user otherwise."""
+    user = get_user_by_id(uid())
+    if user and user.role == "admin":
+        return get_task_by_id(task_id)
+    return get_user_task(task_id, uid())
+
+
 @tasks_bp.get("/<int:task_id>")
 @jwt_required()
 def get_task(task_id):
-    user = get_user_by_id(uid())
-    if user and user.role == "admin":
-        task = get_task_by_id(task_id)
-    else:
-        task = get_user_task(task_id, uid())
+    task = _find_task(task_id)
     return jsonify(task.to_dict()) if task else err("Task not found", 404)
 
 
 @tasks_bp.route("/<int:task_id>", methods=["PUT", "PATCH"])
 @jwt_required()
 def edit_task(task_id):
-    task = get_user_task(task_id, uid())
+    task = _find_task(task_id)
     if not task:
         return err("Task not found", 404)
     fields, e = clean_task(request.get_json(silent=True) or {}, partial=True)
     if e:
         return err(e, 400)
-    updated = update_task(task, uid(), fields)
+    updated = update_task(task, task.user_id, fields)
     return jsonify(updated.to_dict())
 
 
 @tasks_bp.patch("/<int:task_id>/toggle")
 @jwt_required()
 def toggle_task_status(task_id):
-    task = get_user_task(task_id, uid())
+    task = _find_task(task_id)
     if not task:
         return err("Task not found", 404)
     toggled = toggle_task(task)
@@ -83,7 +87,7 @@ def toggle_task_status(task_id):
 @tasks_bp.delete("/<int:task_id>")
 @jwt_required()
 def remove_task(task_id):
-    task = get_user_task(task_id, uid())
+    task = _find_task(task_id)
     if not task:
         return err("Task not found", 404)
     delete_task(task)

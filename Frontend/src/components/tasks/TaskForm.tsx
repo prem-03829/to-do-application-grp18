@@ -41,6 +41,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
 }) => {
   const { user: currentUser } = useAuth();
   const { data: users = [] } = useUsers();
+  const isEditing = Boolean(initialData);
 
   const defaultDueDate =
     initialData?.dueDate || new Date().toISOString().split('T')[0];
@@ -63,19 +64,23 @@ export const TaskForm: React.FC<TaskFormProps> = ({
   });
 
   const onFormSubmit = async (data: TaskFormData) => {
-    const assignedUser = users.find((u) => u.id === data.userId);
-
-    await onSubmit({
+    const payload: CreateTaskInput = {
       title: data.title.trim(),
       description: data.description?.trim() || '',
       priority: data.priority,
       status: data.status,
       dueDate: data.dueDate,
       category: data.category || 'General',
-      userId: data.userId || currentUser?.id,
-      assignedToName: assignedUser?.name || currentUser?.name || 'Self',
-      assignedToAvatar: assignedUser?.avatar || currentUser?.avatar,
-    });
+    };
+
+    if (!isEditing) {
+      const assignedUser = users.find((u) => u.id === data.userId);
+      payload.userId = data.userId || currentUser?.id;
+      payload.assignedToName = assignedUser?.name || currentUser?.name || 'Self';
+      payload.assignedToAvatar = assignedUser?.avatar || currentUser?.avatar;
+    }
+
+    await onSubmit(payload);
   };
 
   return (
@@ -97,8 +102,8 @@ export const TaskForm: React.FC<TaskFormProps> = ({
         {...register('description')}
       />
 
-      {/* Assignee Selection (For Admin or general team collaboration) */}
-      {users.length > 0 && (
+      {/* Assignee Selection (Only on task creation; owner changes happen via Reassign) */}
+      {!isEditing && users.length > 0 && (
         <Select
           label="Assign To Team Member"
           error={errors.userId?.message}

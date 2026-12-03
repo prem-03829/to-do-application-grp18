@@ -105,3 +105,110 @@ def test_admin_team_progress_and_stats(auth_helper, admin_headers, client):
     assert stats["completed"] == 1
     assert stats["inProgress"] == 1
     assert stats["completionRate"] == 50
+
+
+def test_admin_can_edit_toggle_and_delete_other_users_task(app, auth_helper, admin_headers, client):
+    """Admin can edit, change status, toggle, and delete another user's task without changing owner."""
+    from app.models.task import Category, Task
+    from app.models.user import User
+
+    u1 = auth_helper.register_and_login("Owner User", "owner_edit@example.com", "Password123")
+    u2 = auth_helper.register_and_login("Other User", "other_edit@example.com", "Password123")
+    owner_id = int(u1["user"]["id"])
+    other_id = int(u2["user"]["id"])
+
+    create_resp = client.post(
+        "/api/tasks",
+        headers=u1["headers"],
+        json={"title": "Original Title", "status": "pending", "priority": "low"},
+    )
+    assert create_resp.status_code == 201
+    task_id = create_resp.get_json()["id"]
+
+    # Admin edits fields + sends userId in body (must be ignored) + sets category
+    edit_resp = client.put(
+        f"/api/tasks/{task_id}",
+        headers=admin_headers,
+        json={
+            "title": "Admin Updated Title",
+            "description": "Updated by admin",
+            "priority": "high",
+            "status": "in_progress",
+            "category": "AdminAssignedCat",
+            "userId": str(other_id),
+        },
+    )
+    assert edit_resp.status_code == 200
+    edited = edit_resp.get_json()
+    assert edited["title"] == "Admin Updated Title"
+    assert edited["description"] == "Updated by admin"
+    assert edited["priority"] == "high"
+    assert edited["status"] == "in_progress"
+    assert edited["category"] == "AdminAssignedCat"
+    assert str(edited["userId"]) == str(owner_id)
+
+    # Category must be created under the task owner, not the admin
+    with app.app_context():
+        admin_user = User.query.filter_by(role="admin").first()
+        owner_cat = Category.query.filter_by(user_id=owner_id, name="AdminAssignedCat").first()
+        admin_cat = Category.query.filter_by(user_id=admin_user.id, name="AdminAssignedCat").first()
+        assert owner_cat is not None
+        assert admin_cat is None
+
+    # Admin toggles status (in_progress -> completed -> pending)
+    tog1 = client.patch(f"/api/tasks/{task_id}/toggle", headers=admin_headers)
+    assert tog1.status_code == 200
+    assert tog1.get_json()["status"] == "completed"
+
+    tog2 = client.patch(f"/api/tasks/{task_id}/toggle", headers=admin_headers)
+    assert tog2.status_code == 200
+    assert tog2.get_json()["status"] == "pending"
+
+    # Reassign still works via /api/admin/tasks/<id>/reassign
+    reassign_resp = client.patch(
+        f"/api/admin/tasks/{task_id}/reassign",
+        headers=admin_headers,
+        json={"userId": str(other_id), "reason": "Handoff"},
+    )
+    assert reassign_resp.status_code == 200
+    assert str(reassign_resp.get_json()["userId"]) == str(other_id)
+
+    # Normal user (u1, no longer owner) still gets 404 on get, edit, toggle, delete
+    assert client.get(f"/api/tasks/{task_id}", headers=u1["headers"]).status_code == 404
+    assert client.put(f"/api/tasks/{task_id}", headers=u1["headers"], json={"title": "Nope"}).status_code == 404
+    assert client.patch(f"/api/tasks/{task_id}/toggle", headers=u1["headers"]).status_code == 404
+    assert client.delete(f"/api/tasks/{task_id}", headers=u1["headers"]).status_code == 404
+
+    # Admin deletes the task
+    del_resp = client.delete(f"/api/tasks/{task_id}", headers=admin_headers)
+    assert del_resp.status_code == 204
+    assert client.get(f"/api/tasks/{task_id}", headers=admin_headers).status_code == 404
+
+    with app.app_context():
+        assert Task.query.filter_by(id=int(task_id)).first() is None
+
+
+def test_admin_missing_task_returns_404(admin_headers, client):
+    """Admin gets 404 for get, edit, toggle, and delete on a non-existent task."""
+    assert client.get("/api/tasks/999999", headers=admin_headers).status_code == 404
+    assert client.put("/api/tasks/999999", headers=admin_headers, json={"title": "X"}).status_code == 404
+    assert client.patch("/api/tasks/999999/toggle", headers=admin_headers).status_code == 404
+    assert client.delete("/api/tasks/999999", headers=admin_headers).status_code == 404
+
+
+def test_admin_can_manage_own_task(admin_headers, client):
+    """Admin can still create, edit, toggle, and delete their own task."""
+    create_resp = client.post("/api/tasks", headers=admin_headers, json={"title": "Admin Own Task"})
+    assert create_resp.status_code == 201
+    tid = create_resp.get_json()["id"]
+
+    edit_resp = client.put(f"/api/tasks/{tid}", headers=admin_headers, json={"title": "Admin Edited Own Task"})
+    assert edit_resp.status_code == 200
+    assert edit_resp.get_json()["title"] == "Admin Edited Own Task"
+
+    tog_resp = client.patch(f"/api/tasks/{tid}/toggle", headers=admin_headers)
+    assert tog_resp.status_code == 200
+    assert tog_resp.get_json()["status"] == "completed"
+
+    del_resp = client.delete(f"/api/tasks/{tid}", headers=admin_headers)
+    assert del_resp.status_code == 204

@@ -1,5 +1,7 @@
 import React from 'react';
 import { Task } from '../../types';
+import { useAuth } from '../../context/AuthContext';
+import { useUsers } from '../../hooks/useTasks';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { AlertTriangle } from 'lucide-react';
@@ -19,7 +21,16 @@ export const DeleteConfirmDialog: React.FC<DeleteConfirmDialogProps> = ({
   onConfirm,
   isLoading = false,
 }) => {
+  const { user: currentUser } = useAuth();
+  const { data: users = [] } = useUsers();
+
   if (!task) return null;
+
+  const isAdminDeletingOthersTask =
+    currentUser?.role === 'admin' && task.userId !== currentUser.id;
+  const ownerName = isAdminDeletingOthersTask
+    ? task.assignedToName || users.find((u) => u.id === task.userId)?.name
+    : undefined;
 
   return (
     <Modal
@@ -49,7 +60,16 @@ export const DeleteConfirmDialog: React.FC<DeleteConfirmDialogProps> = ({
         </div>
         <h3 className="text-base font-bold text-slate-900">Delete this task?</h3>
         <p className="text-xs text-slate-500 leading-relaxed max-w-xs mx-auto">
-          Are you sure you want to delete <span className="font-semibold text-slate-700">"{task.title}"</span>? This action cannot be undone.
+          {ownerName ? (
+            <>
+              Delete <span className="font-semibold text-slate-700">"{task.title}"</span> owned by{' '}
+              <span className="font-semibold text-slate-700">{ownerName}</span>? This cannot be undone.
+            </>
+          ) : (
+            <>
+              Are you sure you want to delete <span className="font-semibold text-slate-700">"{task.title}"</span>? This action cannot be undone.
+            </>
+          )}
         </p>
       </div>
     </Modal>

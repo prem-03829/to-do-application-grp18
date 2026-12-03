@@ -60,8 +60,8 @@ TaskFlow is a full-stack, multi-user task management and productivity applicatio
   - Can access all administrative endpoints under `/api/admin/*`.
   - Can inspect the task lists and progress of all users.
   - Can view any individual task across the system by ID via `GET /api/tasks/<id>`.
-  - Can assign new tasks to specific users during task creation.
-  - **Modification Restriction**: Administrators **cannot** update (`PUT /api/tasks/<id>`), toggle (`PATCH /api/tasks/<id>/toggle`), or delete (`DELETE /api/tasks/<id>`) tasks owned by other users. The backend routes enforce `Task.user_id == uid()` for update and delete operations to preserve data ownership integrity.
+  - Can assign new tasks to specific users during task creation (`POST /api/tasks`).
+  - **Full Task Management**: Administrators can view (`GET /api/tasks/<id>`), edit (`PUT`/`PATCH /api/tasks/<id>`), toggle status (`PATCH /api/tasks/<id>/toggle`), reassign (`PATCH /api/admin/tasks/<id>/reassign`), and delete (`DELETE /api/tasks/<id>`) any user's task. Ownership changes only happen through the reassign endpoint; `userId` in an edit payload is ignored.
 
 ---
 
@@ -445,10 +445,10 @@ All application endpoints are served under the `/api` prefix. Protected endpoint
 | `GET` | `/api/tasks` | Yes | Any | List own tasks (filters: `q`, `status`, `priority`, `category`, `sort`) |
 | `POST` | `/api/tasks` | Yes | Any | Create a new task (admins can pass `userId` to assign to another user) |
 | `GET` | `/api/tasks/<id>` | Yes | Any / Admin | Get task details by ID (user can get own; admin can get any task) |
-| `PUT` | `/api/tasks/<id>` | Yes | Owner Only | Update task fields (title, description, status, priority, dueDate, category) |
-| `PATCH` | `/api/tasks/<id>` | Yes | Owner Only | Partial update of task fields |
-| `PATCH` | `/api/tasks/<id>/toggle` | Yes | Owner Only | Toggle task status between `pending` and `completed` |
-| `DELETE` | `/api/tasks/<id>` | Yes | Owner Only | Permanently delete a task (returns HTTP 204) |
+| `PUT` | `/api/tasks/<id>` | Yes | Owner / Admin | Update task fields (title, description, status, priority, dueDate, category) |
+| `PATCH` | `/api/tasks/<id>` | Yes | Owner / Admin | Partial update of task fields |
+| `PATCH` | `/api/tasks/<id>/toggle` | Yes | Owner / Admin | Toggle task status between `pending` and `completed` |
+| `DELETE` | `/api/tasks/<id>` | Yes | Owner / Admin | Permanently delete a task (returns HTTP 204) |
 | `GET` | `/api/dashboard/stats` | Yes | Any | Get dashboard metrics and task counts for the authenticated user |
 | `GET` | `/api/admin/users` | Yes | Admin Only | List all registered users with task counts and completion rates |
 | `GET` | `/api/admin/users/<id>/tasks` | Yes | Admin Only | List tasks belonging to a specific user (`?status=` filter supported) |

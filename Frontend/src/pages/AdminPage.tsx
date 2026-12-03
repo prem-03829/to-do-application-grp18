@@ -27,11 +27,13 @@ import {
   Calendar,
   Layers,
   ArrowRightLeft,
+  Pencil,
+  Trash2,
 } from 'lucide-react';
 
 export const AdminPage: React.FC = () => {
   const { user } = useAuth();
-  const { openCreateModal, openDetailModal, handleToggleStatus } =
+  const { openCreateModal, openDetailModal, openEditModal, openDeleteDialog, handleToggleStatus } =
     useOutletContext<AppLayoutContextType>();
 
   const { data: teamProgress = [], isLoading } = useTeamProgress();
@@ -349,7 +351,7 @@ export const AdminPage: React.FC = () => {
                               />
                               <div
                                 className="cursor-pointer min-w-0 flex-1"
-                                onClick={() => openDetailModal(task)}
+                                onClick={() => openDetailModal({ ...task, assignedToName: member.name })}
                               >
                                 <div className="flex items-center gap-2 flex-wrap">
                                   <span className="text-xs sm:text-sm font-semibold text-slate-900 hover:text-indigo-600">
@@ -387,6 +389,24 @@ export const AdminPage: React.FC = () => {
                               >
                                 Reassign
                               </Button>
+                              <button
+                                type="button"
+                                onClick={() => openEditModal({ ...task, assignedToName: member.name })}
+                                className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
+                                title="Edit task"
+                                aria-label={`Edit ${task.title}`}
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openDeleteDialog({ ...task, assignedToName: member.name })}
+                                className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                                title="Delete task"
+                                aria-label={`Delete ${task.title}`}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
                             </div>
                           </div>
                         ))}
@@ -431,7 +451,7 @@ export const AdminPage: React.FC = () => {
                                 />
                                 <div
                                   className="cursor-pointer min-w-0"
-                                  onClick={() => openDetailModal(task)}
+                                  onClick={() => openDetailModal({ ...task, assignedToName: member.name })}
                                 >
                                   <span
                                     className={`text-xs font-medium ${
@@ -467,6 +487,24 @@ export const AdminPage: React.FC = () => {
                                 >
                                   Reassign
                                 </Button>
+                                <button
+                                  type="button"
+                                  onClick={() => openEditModal({ ...task, assignedToName: member.name })}
+                                  className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
+                                  title="Edit task"
+                                  aria-label={`Edit ${task.title}`}
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openDeleteDialog({ ...task, assignedToName: member.name })}
+                                  className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                                  title="Delete task"
+                                  aria-label={`Delete ${task.title}`}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
                               </div>
                             </div>
                           ))}
