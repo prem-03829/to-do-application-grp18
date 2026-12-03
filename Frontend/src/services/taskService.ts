@@ -112,4 +112,15 @@ export const taskService = {
       return mockTaskService.getTeamProgress();
     }
   },
+
+  // Admin: reassign a task from one user to another
+  async reassignTask(id: string, userId: string): Promise<Task> {
+    if (USE_MOCK) {
+      return mockTaskService.updateTask(id, { userId });
+    }
+    const response = await apiClient.patch<Task>(`/admin/tasks/${id}/reassign`, {
+      userId,
+    });
+    return response.data;
+  },
 };

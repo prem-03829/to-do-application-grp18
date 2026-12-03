@@ -1,15 +1,18 @@
 import React, { useState } from 'react';
 import { useOutletContext, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { useTeamProgress } from '../hooks/useTasks';
+import { useTeamProgress, useUsers, useReassignTask } from '../hooks/useTasks';
 import { AppLayoutContextType } from '../components/layout/AppLayout';
+import { Task, User } from '../types';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { Checkbox } from '../components/ui/Checkbox';
 import { TaskStatusBadge } from '../components/tasks/TaskStatusBadge';
 import { TaskPriorityBadge } from '../components/tasks/TaskPriorityBadge';
+import { ReassignTaskModal } from '../components/tasks/ReassignTaskModal';
 import { formatDate } from '../lib/utils';
+import { toast } from 'sonner';
 import {
   ShieldCheck,
   Users,
@@ -23,6 +26,7 @@ import {
   ChevronUp,
   Calendar,
   Layers,
+  ArrowRightLeft,
 } from 'lucide-react';
 
 export const AdminPage: React.FC = () => {
@@ -31,9 +35,12 @@ export const AdminPage: React.FC = () => {
     useOutletContext<AppLayoutContextType>();
 
   const { data: teamProgress = [], isLoading } = useTeamProgress();
+  const { data: users = [] } = useUsers();
+  const reassignTaskMutation = useReassignTask();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedUsers, setExpandedUsers] = useState<Record<string, boolean>>({});
+  const [reassignTarget, setReassignTarget] = useState<{ task: Task; assignee: User } | null>(null);
 
   // If user is not admin, redirect or guard
   if (user?.role !== 'admin') {
@@ -62,6 +69,21 @@ export const AdminPage: React.FC = () => {
       ...prev,
       [userId]: !prev[userId],
     }));
+  };
+
+  const teamMembers = users.length > 0 ? users : teamProgress.map((item) => item.user);
+
+  const handleReassignTask = async (taskId: string, newUserId: string) => {
+    try {
+      await reassignTaskMutation.mutateAsync({ id: taskId, userId: newUserId });
+      const newAssignee = teamMembers.find((m) => m.id === newUserId);
+      toast.success(
+        newAssignee ? `Task reassigned to ${newAssignee.name}` : 'Task reassigned successfully!'
+      );
+      setReassignTarget(null);
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to reassign task');
+    }
   };
 
   // Filter team members by search query
@@ -354,6 +376,17 @@ export const AdminPage: React.FC = () => {
                                 <Calendar className="w-3 h-3 text-slate-400" />
                                 <span>{formatDate(task.dueDate)}</span>
                               </div>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setReassignTarget({ task, assignee: member })}
+                                leftIcon={<ArrowRightLeft className="w-3.5 h-3.5" />}
+                                className="h-7 px-2.5 text-[11px] font-semibold border-indigo-200 text-indigo-700 hover:bg-indigo-50 hover:border-indigo-300"
+                                title="Reassign task to another member"
+                              >
+                                Reassign
+                              </Button>
                             </div>
                           </div>
                         ))}
@@ -423,6 +456,17 @@ export const AdminPage: React.FC = () => {
                                 <span className="text-[11px] text-slate-500 shrink-0">
                                   {formatDate(task.dueDate)}
                                 </span>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => setReassignTarget({ task, assignee: member })}
+                                  leftIcon={<ArrowRightLeft className="w-3 h-3" />}
+                                  className="h-7 px-2 text-[11px] font-semibold border-indigo-200 text-indigo-700 hover:bg-indigo-50 hover:border-indigo-300"
+                                  title="Reassign task to another member"
+                                >
+                                  Reassign
+                                </Button>
                               </div>
                             </div>
                           ))}
@@ -436,6 +480,17 @@ export const AdminPage: React.FC = () => {
           })}
         </div>
       )}
+
+      {/* Modal: Reassign Task */}
+      <ReassignTaskModal
+        task={reassignTarget?.task || null}
+        currentAssignee={reassignTarget?.assignee || null}
+        teamMembers={teamMembers}
+        isOpen={!!reassignTarget}
+        onClose={() => setReassignTarget(null)}
+        onConfirm={handleReassignTask}
+        isLoading={reassignTaskMutation.isPending}
+      />
     </div>
   );
 };

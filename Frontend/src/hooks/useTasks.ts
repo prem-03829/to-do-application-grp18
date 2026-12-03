@@ -115,3 +115,18 @@ export function useToggleTaskStatus() {
     },
   });
 }
+
+export function useReassignTask() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, userId }: { id: string; userId: string }) =>
+      taskService.reassignTask(id, userId),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: TASK_KEYS.all });
+      queryClient.invalidateQueries({ queryKey: TASK_KEYS.detail(variables.id) });
+      queryClient.invalidateQueries({ queryKey: TASK_KEYS.stats() });
+      queryClient.invalidateQueries({ queryKey: TASK_KEYS.teamProgress() });
+    },
+  });
+}
