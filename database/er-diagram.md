@@ -11,6 +11,10 @@ erDiagram
     users ||--o{ categories : "creates (1:N, ON DELETE CASCADE)"
     users ||--o{ tasks : "owns (1:N, ON DELETE CASCADE)"
     categories ||--o{ tasks : "categorizes (1:N, ON DELETE SET NULL)"
+    tasks ||--o{ task_reassignments : "logs (1:N, ON DELETE CASCADE)"
+    users ||--o{ task_reassignments : "from_user (1:N, ON DELETE SET NULL)"
+    users ||--o{ task_reassignments : "to_user (1:N, ON DELETE SET NULL)"
+    users ||--o{ task_reassignments : "reassigned_by (1:N, ON DELETE SET NULL)"
 
     users {
         int id PK "AUTO_INCREMENT"
@@ -37,6 +41,16 @@ erDiagram
         date due_date "NULL"
         datetime created_at "NOT NULL, DEFAULT CURRENT_TIMESTAMP"
     }
+
+    task_reassignments {
+        int id PK "AUTO_INCREMENT"
+        int task_id FK "NOT NULL -> tasks.id"
+        int from_user_id FK "NULL -> users.id"
+        int to_user_id FK "NULL -> users.id"
+        int reassigned_by FK "NULL -> users.id"
+        varchar_255 reason "NULL"
+        timestamp created_at "NOT NULL, DEFAULT CURRENT_TIMESTAMP"
+    }
 ```
 
 ---
@@ -48,6 +62,10 @@ erDiagram
 | **users -> categories** | 1 to 0..N | `categories.user_id -> users.id` | `ON DELETE CASCADE` | Each user can create multiple categories. Removing a user deletes all their categories. |
 | **users -> tasks** | 1 to 0..N | `tasks.user_id -> users.id` | `ON DELETE CASCADE` | Each user can own multiple tasks. Removing a user deletes all their tasks. |
 | **categories -> tasks** | 0..1 to 0..N | `tasks.category_id -> categories.id` | `ON DELETE SET NULL` | Tasks can optionally belong to a category. Removing a category keeps the tasks intact with `category_id = NULL`. |
+| **tasks -> task_reassignments** | 1 to 0..N | `task_reassignments.task_id -> tasks.id` | `ON DELETE CASCADE` | Each task can have multiple reassignment history entries. Deleting a task deletes its reassignment history. |
+| **users -> task_reassignments (from)** | 0..1 to 0..N | `task_reassignments.from_user_id -> users.id` | `ON DELETE SET NULL` | Previous task owner before reassignment. Deleting the user preserves history with `from_user_id = NULL`. |
+| **users -> task_reassignments (to)** | 0..1 to 0..N | `task_reassignments.to_user_id -> users.id` | `ON DELETE SET NULL` | New task owner after reassignment. Deleting the user preserves history with `to_user_id = NULL`. |
+| **users -> task_reassignments (admin)** | 0..1 to 0..N | `task_reassignments.reassigned_by -> users.id` | `ON DELETE SET NULL` | Admin who performed the reassignment. Deleting the user preserves history with `reassigned_by = NULL`. |
 
 ---
 
@@ -66,6 +84,7 @@ erDiagram
 - `idx_tasks_user_id`: `tasks(user_id)` - Fast lookups for all tasks belonging to a specific user.
 - `idx_tasks_user_id_status`: `tasks(user_id, status)` - Composite index for filtered dashboard views by status (e.g., active vs. completed tasks).
 - `idx_tasks_due_date`: `tasks(due_date)` - Fast sorting and range queries for upcoming or overdue deadlines.
+- `idx_task_reassignments_task_created`: `task_reassignments(task_id, created_at)` - Fast chronological lookup of reassignment history for a given task.
 
 ---
 

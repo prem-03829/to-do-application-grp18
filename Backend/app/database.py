@@ -8,7 +8,7 @@ db = SQLAlchemy()
 def setup_database():
     """Initializes tables and creates initial admin account if not present."""
     from app.models.user import User
-    from app.models.task import Category, Task  # noqa: F401
+    from app.models.task import Category, Task, TaskReassignment  # noqa: F401
 
     db.create_all()  # creates the tables if they don't exist
 

@@ -12,6 +12,7 @@ CREATE DATABASE IF NOT EXISTS todo_db
 USE todo_db;
 
 -- Drop dependent tables in reverse order of foreign key relationships
+DROP TABLE IF EXISTS task_reassignments;
 DROP TABLE IF EXISTS tasks;
 DROP TABLE IF EXISTS categories;
 DROP TABLE IF EXISTS users;
@@ -70,4 +71,29 @@ CREATE TABLE tasks (
     INDEX idx_tasks_user_id (user_id),
     INDEX idx_tasks_user_id_status (user_id, status),
     INDEX idx_tasks_due_date (due_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- =============================================================================
+-- Table: task_reassignments
+-- Audit history of admin task reassignments between users.
+-- ON DELETE CASCADE removes reassignment history if the task itself is deleted.
+-- ON DELETE SET NULL preserves history rows if any referenced user is deleted.
+-- =============================================================================
+CREATE TABLE task_reassignments (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    task_id INT NOT NULL,
+    from_user_id INT NULL,
+    to_user_id INT NULL,
+    reassigned_by INT NULL,
+    reason VARCHAR(255) NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_task_reassignments_task FOREIGN KEY (task_id)
+        REFERENCES tasks (id) ON DELETE CASCADE,
+    CONSTRAINT fk_task_reassignments_from_user FOREIGN KEY (from_user_id)
+        REFERENCES users (id) ON DELETE SET NULL,
+    CONSTRAINT fk_task_reassignments_to_user FOREIGN KEY (to_user_id)
+        REFERENCES users (id) ON DELETE SET NULL,
+    CONSTRAINT fk_task_reassignments_reassigned_by FOREIGN KEY (reassigned_by)
+        REFERENCES users (id) ON DELETE SET NULL,
+    INDEX idx_task_reassignments_task_created (task_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -1,12 +1,14 @@
 from flask import Blueprint, jsonify, request
 
-from app.routes.helpers import admin_only, err
+from app.routes.helpers import admin_only, err, uid
 from app.services.admin_service import (
     get_admin_stats,
     get_admin_tasks,
     get_admin_team_progress,
     get_admin_user_tasks,
     get_admin_users,
+    get_task_reassignments,
+    reassign_task,
 )
 
 admin_bp = Blueprint("admin", __name__)
@@ -51,3 +53,24 @@ def admin_team_progress():
 def admin_stats():
     """Overall progress of all users, plus progress per user."""
     return jsonify(get_admin_stats())
+
+
+@admin_bp.patch("/tasks/<int:task_id>/reassign")
+@admin_only
+def admin_reassign_task(task_id):
+    """Move a task to another user. Body: {"userId": "<new owner id>", "reason": "optional text"}"""
+    body = request.get_json(silent=True) or {}
+    task, err_msg, status_code = reassign_task(task_id, body.get("userId"), uid(), body.get("reason"))
+    if err_msg:
+        return err(err_msg, status_code)
+    return jsonify(task)
+
+
+@admin_bp.get("/tasks/<int:task_id>/reassignments")
+@admin_only
+def admin_task_reassignments(task_id):
+    """History of every time this task was moved."""
+    history, err_msg, status_code = get_task_reassignments(task_id)
+    if err_msg:
+        return err(err_msg, status_code)
+    return jsonify(history)

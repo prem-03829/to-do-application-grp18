@@ -257,3 +257,115 @@ SELECT
         2
     ) AS completed_percentage
 FROM tasks;
+
+-- =============================================================================
+-- SECTION 3: TASK REASSIGNMENT HISTORY QUERIES
+-- Rollback-safe example queries for the `task_reassignments` audit table.
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- Query Reassign A: Reassign a Task and Record History (Rollback-Safe DML)
+-- Updates `tasks.user_id` and inserts an audit row in `task_reassignments`.
+-- Wrapped in START TRANSACTION / ROLLBACK to preserve seed data.
+-- -----------------------------------------------------------------------------
+SET @reassign_task_id = 1;
+SET @from_user_id = 1;
+SET @to_user_id = 2;
+SET @admin_user_id = 3;
+
+START TRANSACTION;
+
+UPDATE tasks
+SET user_id = @to_user_id
+WHERE id = @reassign_task_id
+  AND user_id = @from_user_id;
+
+INSERT INTO task_reassignments (task_id, from_user_id, to_user_id, reassigned_by, reason)
+VALUES (@reassign_task_id, @from_user_id, @to_user_id, @admin_user_id, 'Sample rollback-safe reassignment');
+
+SELECT tr.id, tr.task_id, tr.from_user_id, tr.to_user_id, tr.reassigned_by, tr.reason, tr.created_at
+FROM task_reassignments tr
+WHERE tr.task_id = @reassign_task_id;
+
+ROLLBACK;
+
+-- -----------------------------------------------------------------------------
+-- Query Reassign B: Reassignment History of One Task with User Names
+-- Uses LEFT JOIN on users so history remains visible even if a user was deleted.
+-- Uses index: `idx_task_reassignments_task_created`.
+-- -----------------------------------------------------------------------------
+SET @history_task_id = 6;
+
+SELECT
+    tr.id AS reassignment_id,
+    t.id AS task_id,
+    t.title AS task_title,
+    COALESCE(fu.name, 'Deleted User') AS from_user_name,
+    COALESCE(tu.name, 'Deleted User') AS to_user_name,
+    COALESCE(au.name, 'Deleted User') AS reassigned_by_name,
+    tr.reason,
+    tr.created_at
+FROM task_reassignments tr
+JOIN tasks t ON tr.task_id = t.id
+LEFT JOIN users fu ON tr.from_user_id = fu.id
+LEFT JOIN users tu ON tr.to_user_id = tu.id
+LEFT JOIN users au ON tr.reassigned_by = au.id
+WHERE tr.task_id = @history_task_id
+ORDER BY tr.created_at DESC, tr.id DESC;
+
+-- -----------------------------------------------------------------------------
+-- Query Reassign C: Tasks a User Received by Reassignment
+-- Lists tasks currently or historically reassigned to `@current_user_id`.
+-- -----------------------------------------------------------------------------
+SELECT
+    t.id AS task_id,
+    t.title,
+    t.status,
+    t.priority,
+    t.due_date,
+    COALESCE(fu.name, 'Deleted User') AS from_user_name,
+    COALESCE(au.name, 'Deleted User') AS reassigned_by_name,
+    tr.reason,
+    tr.created_at AS reassigned_at
+FROM task_reassignments tr
+JOIN tasks t ON tr.task_id = t.id
+LEFT JOIN users fu ON tr.from_user_id = fu.id
+LEFT JOIN users au ON tr.reassigned_by = au.id
+WHERE tr.to_user_id = @current_user_id
+ORDER BY tr.created_at DESC, tr.id DESC;
+
+-- -----------------------------------------------------------------------------
+-- Query Reassign D: Latest 10 Reassignments with Task Title
+-- Supports global admin audit feed of recent task reassignments.
+-- -----------------------------------------------------------------------------
+SELECT
+    tr.id AS reassignment_id,
+    tr.task_id,
+    t.title AS task_title,
+    COALESCE(fu.name, 'Deleted User') AS from_user_name,
+    COALESCE(tu.name, 'Deleted User') AS to_user_name,
+    COALESCE(au.name, 'Deleted User') AS reassigned_by_name,
+    tr.reason,
+    tr.created_at
+FROM task_reassignments tr
+JOIN tasks t ON tr.task_id = t.id
+LEFT JOIN users fu ON tr.from_user_id = fu.id
+LEFT JOIN users tu ON tr.to_user_id = tu.id
+LEFT JOIN users au ON tr.reassigned_by = au.id
+ORDER BY tr.created_at DESC, tr.id DESC
+LIMIT 10;
+
+-- -----------------------------------------------------------------------------
+-- Query Reassign E: Count of Reassignments per Admin
+-- Aggregates reassignment activity across all admin accounts.
+-- -----------------------------------------------------------------------------
+SELECT
+    u.id AS admin_id,
+    u.name AS admin_name,
+    u.email AS admin_email,
+    COUNT(tr.id) AS reassignment_count
+FROM users u
+LEFT JOIN task_reassignments tr ON u.id = tr.reassigned_by
+WHERE u.role = 'admin'
+GROUP BY u.id, u.name, u.email
+ORDER BY reassignment_count DESC, u.id ASC;

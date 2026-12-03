@@ -65,3 +65,5 @@ Status: `pending`, `in_progress`, `completed`. Priority: `low`, `medium`, `high`
 | GET | /api/admin/tasks?status=&userId=&q= | all tasks with owner name and email |
 | GET | /api/admin/team-progress | per user: tasks in progress, other tasks, counts, completion % (used by the admin page) |
 | GET | /api/admin/stats | overall progress + progress per user |
+| PATCH | /api/admin/tasks/<id>/reassign | move a task to another user. Body `{ "userId": "<new owner id>", "reason": "optional, max 255" }`. Returns the updated task (404 unknown task/user, 400 same owner / non-user target) |
+| GET | /api/admin/tasks/<id>/reassignments | history of who the task was moved from and to, and by which admin |

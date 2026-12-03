@@ -1,7 +1,8 @@
 from app.database import db
-from app.models.task import Task
+from app.models.task import Task, TaskReassignment
 from app.models.user import User
 from app.schemas.task_schema import progress
+from app.services.task_service import category_id_for
 
 
 def get_admin_users():
@@ -75,3 +76,73 @@ def get_admin_stats():
     all_tasks = [t for ts in by_user.values() for t in ts]
     per_user = [{"id": str(u.id), "name": u.name, **progress(by_user[u.id])} for u in users]
     return dict(totalUsers=len(users), **progress(all_tasks), users=per_user)
+
+
+def reassign_task(task_id: int, new_user_id, admin_id: int, reason=None):
+    """Admin moves a task to another user. Returns (task_dict, error, status)."""
+    try:
+        new_user_id = int(str(new_user_id).strip())  # the frontend sends the id as text
+    except (ValueError, TypeError):
+        return None, "userId is required and must be a number", 400
+
+    if reason is not None and not isinstance(reason, str):
+        return None, "reason must be text", 400
+    reason = (reason or "").strip()
+    if len(reason) > 255:
+        return None, "reason is too long (max 255 characters)", 400
+
+    task = db.session.get(Task, task_id)
+    if not task:
+        return None, "Task not found", 404
+    new_owner = db.session.get(User, new_user_id)
+    if not new_owner:
+        return None, "User not found", 404
+    if new_owner.role != "user":
+        return None, "Tasks can only be assigned to regular users", 400
+    if task.user_id == new_owner.id:
+        return None, "Task is already assigned to this user", 400
+
+    old_owner_id = task.user_id
+    # categories belong to one user, so the new owner gets a category with the same name
+    if task.category_obj:
+        task.category_id = category_id_for(new_owner.id, task.category_obj.name)
+    task.user_id = new_owner.id
+    db.session.add(
+        TaskReassignment(
+            task_id=task.id,
+            from_user_id=old_owner_id,
+            to_user_id=new_owner.id,
+            reassigned_by=admin_id,
+            reason=reason or None,
+        )
+    )
+    db.session.commit()
+    return dict(task.to_dict(), userName=new_owner.name, userEmail=new_owner.email), None, 200
+
+
+def get_task_reassignments(task_id: int):
+    """Who a task has belonged to, newest move first."""
+    if not db.session.get(Task, task_id):
+        return None, "Task not found", 404
+    rows = (
+        TaskReassignment.query.filter_by(task_id=task_id)
+        .order_by(TaskReassignment.created_at.desc(), TaskReassignment.id.desc())
+        .all()
+    )
+
+    def who(user_id):
+        u = db.session.get(User, user_id) if user_id else None
+        return {"id": str(u.id), "name": u.name} if u else None
+
+    return [
+        {
+            "id": str(r.id),
+            "taskId": str(r.task_id),
+            "fromUser": who(r.from_user_id),
+            "toUser": who(r.to_user_id),
+            "reassignedBy": who(r.reassigned_by),
+            "reason": r.reason or "",
+            "reassignedAt": r.created_at.isoformat(),
+        }
+        for r in rows
+    ], None, 200

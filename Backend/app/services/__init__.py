@@ -4,6 +4,8 @@ from app.services.admin_service import (
     get_admin_team_progress,
     get_admin_user_tasks,
     get_admin_users,
+    get_task_reassignments,
+    reassign_task,
 )
 from app.services.auth_service import (
     authenticate_user,
@@ -42,4 +44,6 @@ __all__ = [
     "get_admin_tasks",
     "get_admin_team_progress",
     "get_admin_stats",
+    "reassign_task",
+    "get_task_reassignments",
 ]
