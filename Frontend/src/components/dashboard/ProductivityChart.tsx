@@ -61,14 +61,14 @@ export const ProductivityChart: React.FC<ProductivityChartProps> = ({ tasks }) =
       {/* 7-Day Velocity Chart */}
       <Card className="lg:col-span-2">
         <CardHeader className="pb-2">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div>
               <CardTitle className="text-base">Weekly Task Activity</CardTitle>
               <CardDescription>
                 Overview of tasks created vs completed across the week
               </CardDescription>
             </div>
-            <div className="flex items-center gap-3 text-xs">
+            <div className="flex items-center gap-3 text-xs shrink-0">
               <span className="flex items-center gap-1.5 text-slate-600">
                 <span className="w-2.5 h-2.5 rounded-full bg-indigo-500" />
                 Created

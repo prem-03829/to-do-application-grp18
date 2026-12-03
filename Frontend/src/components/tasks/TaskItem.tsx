@@ -73,15 +73,15 @@ export const TaskItem: React.FC<TaskItemProps> = ({
       </div>
 
       {/* Right side: Priority, Status, Due date, Actions */}
-      <div className="flex items-center gap-2 sm:gap-3 shrink-0 mt-3 sm:mt-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 justify-between sm:justify-end">
-        <div className="flex items-center gap-2">
+      <div className="flex items-center flex-wrap gap-2 sm:gap-3 shrink-0 mt-3 sm:mt-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 justify-between sm:justify-end">
+        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
           <TaskPriorityBadge priority={task.priority} />
           <TaskStatusBadge status={task.status} />
         </div>
 
         {/* Due Date Indicator */}
         <div
-          className={`flex items-center gap-1.5 text-xs font-medium px-2 py-1 rounded-md border ${
+          className={`flex items-center gap-1.5 text-xs font-medium px-2 py-1 rounded-md border shrink-0 ${
             overdue
               ? 'text-rose-600 bg-rose-50 border-rose-200/60'
               : dueToday
@@ -90,7 +90,7 @@ export const TaskItem: React.FC<TaskItemProps> = ({
           }`}
           title={overdue ? 'Overdue deadline' : dueToday ? 'Due today' : 'Due date'}
         >
-          <Calendar className="w-3.5 h-3.5" />
+          <Calendar className="w-3.5 h-3.5 shrink-0" />
           <span>{formatDate(task.dueDate)}</span>
         </div>
 

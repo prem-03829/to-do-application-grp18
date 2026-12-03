@@ -158,8 +158,8 @@ export const TaskFilters: React.FC<TaskFiltersProps> = ({
         )}
 
         {/* Sort Controls */}
-        <div className="flex items-center gap-1.5 ml-auto">
-          <span className="flex items-center gap-1 text-slate-500 font-semibold uppercase tracking-wider text-[11px]">
+        <div className="flex items-center gap-1.5 w-full sm:w-auto sm:ml-auto justify-between sm:justify-end">
+          <span className="flex items-center gap-1 text-slate-500 font-semibold uppercase tracking-wider text-[11px] shrink-0">
             <ArrowUpDown className="w-3 h-3" />
             Sort:
           </span>

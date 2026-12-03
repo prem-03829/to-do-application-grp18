@@ -166,12 +166,13 @@ export const TaskForm: React.FC<TaskFormProps> = ({
       </div>
 
       {/* Action Buttons */}
-      <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100">
+      <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2.5 pt-4 border-t border-slate-100">
         <Button
           type="button"
           variant="secondary"
           onClick={onCancel}
           disabled={isLoading || isSubmitting}
+          className="w-full sm:w-auto"
         >
           Cancel
         </Button>
@@ -179,6 +180,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({
           type="submit"
           variant="primary"
           isLoading={isLoading || isSubmitting}
+          className="w-full sm:w-auto"
         >
           {initialData ? 'Update Task' : 'Create Task'}
         </Button>

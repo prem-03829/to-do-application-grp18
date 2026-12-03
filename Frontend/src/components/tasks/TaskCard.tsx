@@ -56,23 +56,23 @@ export const TaskCard: React.FC<TaskCardProps> = ({
 
         {/* Header: Checkbox + Title */}
         <div className="flex items-start gap-2.5">
-          <div className="pt-0.5">
+          <div className="pt-0.5 shrink-0">
             <Checkbox
               checked={isCompleted}
               onChange={() => onToggleStatus(task.id)}
               aria-label={`Mark "${task.title}" as ${isCompleted ? 'pending' : 'completed'}`}
             />
           </div>
-          <div className="flex-1 cursor-pointer" onClick={() => onView(task)}>
+          <div className="flex-1 min-w-0 cursor-pointer" onClick={() => onView(task)}>
             <h4
-              className={`text-sm font-semibold tracking-tight leading-snug ${
+              className={`text-sm font-semibold tracking-tight leading-snug break-words ${
                 isCompleted ? 'line-through text-slate-400' : 'text-slate-900 hover:text-indigo-600'
               }`}
             >
               {task.title}
             </h4>
             {task.description && (
-              <p className="text-xs text-slate-500 line-clamp-2 mt-1.5 leading-relaxed">
+              <p className="text-xs text-slate-500 line-clamp-2 mt-1.5 leading-relaxed break-words">
                 {task.description}
               </p>
             )}
@@ -81,8 +81,8 @@ export const TaskCard: React.FC<TaskCardProps> = ({
       </div>
 
       {/* Footer bar */}
-      <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
-        <div className="flex items-center gap-2">
+      <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between flex-wrap gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
           <TaskPriorityBadge priority={task.priority} />
           <div
             className={`flex items-center gap-1 text-[11px] font-medium px-1.5 py-0.5 rounded-md border ${
@@ -93,12 +93,12 @@ export const TaskCard: React.FC<TaskCardProps> = ({
                 : 'text-slate-600 bg-slate-50 border-slate-200/60'
             }`}
           >
-            <Calendar className="w-3 h-3" />
+            <Calendar className="w-3 h-3 shrink-0" />
             <span>{formatDate(task.dueDate)}</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 shrink-0 ml-auto sm:ml-0">
           <button
             onClick={() => onView(task)}
             title="View Details"

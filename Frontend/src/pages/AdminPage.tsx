@@ -276,16 +276,16 @@ export const AdminPage: React.FC = () => {
                       </div>
 
                       {/* Stat Badges */}
-                      <div className="flex items-center gap-2 text-xs">
-                        <span className="inline-flex items-center gap-1 font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200/60 px-2.5 py-1 rounded-lg" title="Currently Working On">
+                      <div className="flex items-center gap-1.5 sm:gap-2 text-xs flex-wrap">
+                        <span className="inline-flex items-center gap-1 font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200/60 px-2.5 py-1 rounded-lg shrink-0" title="Currently Working On">
                           <PlayCircle className="w-3.5 h-3.5" />
                           <span>{inProgressCount} In Progress</span>
                         </span>
-                        <span className="inline-flex items-center gap-1 font-semibold text-slate-600 bg-slate-100 border border-slate-200/60 px-2.5 py-1 rounded-lg" title="Pending Tasks">
+                        <span className="inline-flex items-center gap-1 font-semibold text-slate-600 bg-slate-100 border border-slate-200/60 px-2.5 py-1 rounded-lg shrink-0" title="Pending Tasks">
                           <Clock className="w-3.5 h-3.5" />
                           <span>{pendingCount} Pending</span>
                         </span>
-                        <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/60 px-2.5 py-1 rounded-lg" title="Completed Tasks">
+                        <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/60 px-2.5 py-1 rounded-lg shrink-0" title="Completed Tasks">
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>{completedCount} Done</span>
                         </span>
@@ -347,10 +347,10 @@ export const AdminPage: React.FC = () => {
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-2.5 shrink-0 justify-between sm:justify-end">
+                            <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 justify-between sm:justify-end flex-wrap">
                               <TaskPriorityBadge priority={task.priority} />
                               <TaskStatusBadge status={task.status} />
-                              <div className="flex items-center gap-1 text-[11px] font-medium text-slate-600 bg-slate-50 px-2 py-1 rounded-md border border-slate-200">
+                              <div className="flex items-center gap-1 text-[11px] font-medium text-slate-600 bg-slate-50 px-2 py-1 rounded-md border border-slate-200 shrink-0">
                                 <Calendar className="w-3 h-3 text-slate-400" />
                                 <span>{formatDate(task.dueDate)}</span>
                               </div>
@@ -417,10 +417,10 @@ export const AdminPage: React.FC = () => {
                                 </div>
                               </div>
 
-                              <div className="flex items-center gap-2 shrink-0">
+                              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-wrap">
                                 <TaskPriorityBadge priority={task.priority} />
                                 <TaskStatusBadge status={task.status} />
-                                <span className="text-[11px] text-slate-500">
+                                <span className="text-[11px] text-slate-500 shrink-0">
                                   {formatDate(task.dueDate)}
                                 </span>
                               </div>

@@ -27,8 +27,8 @@ export const DeleteConfirmDialog: React.FC<DeleteConfirmDialogProps> = ({
       onClose={onClose}
       maxWidth="sm"
       footer={
-        <div className="flex items-center justify-end gap-2.5 w-full">
-          <Button variant="secondary" size="sm" onClick={onClose} disabled={isLoading}>
+        <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2 w-full">
+          <Button variant="secondary" size="sm" onClick={onClose} disabled={isLoading} className="w-full sm:w-auto">
             Cancel
           </Button>
           <Button
@@ -36,6 +36,7 @@ export const DeleteConfirmDialog: React.FC<DeleteConfirmDialogProps> = ({
             size="sm"
             onClick={onConfirm}
             isLoading={isLoading}
+            className="w-full sm:w-auto"
           >
             Delete Task
           </Button>

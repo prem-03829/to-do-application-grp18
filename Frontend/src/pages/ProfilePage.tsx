@@ -369,17 +369,17 @@ export const ProfilePage: React.FC = () => {
           {/* Internship Project & Backend Connection Status */}
           <Card>
             <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <div>
                   <CardTitle className="text-base flex items-center gap-2">
-                    <Server className="w-4 h-4 text-indigo-600" />
+                    <Server className="w-4 h-4 text-indigo-600 shrink-0" />
                     <span>Internship Environment & Architecture</span>
                   </CardTitle>
                   <CardDescription>
                     College project configuration & Flask REST API integration status
                   </CardDescription>
                 </div>
-                <Badge variant={isMockMode ? 'warning' : 'success'} size="sm">
+                <Badge variant={isMockMode ? 'warning' : 'success'} size="sm" className="self-start sm:self-auto shrink-0">
                   {isMockMode ? 'Mock Mode Active' : 'Flask Connected'}
                 </Badge>
               </div>

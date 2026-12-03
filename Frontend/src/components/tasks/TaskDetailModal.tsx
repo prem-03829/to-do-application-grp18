@@ -38,10 +38,11 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
       description={`Task ID: ${task.id}`}
       maxWidth="lg"
       footer={
-        <div className="flex items-center justify-between w-full">
+        <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2.5 w-full">
           <Button
             variant="danger"
             size="sm"
+            className="w-full sm:w-auto"
             onClick={() => {
               onClose();
               onDelete(task);
@@ -50,10 +51,11 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           >
             Delete
           </Button>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
             <Button
               variant="secondary"
               size="sm"
+              className="flex-1 sm:flex-none"
               onClick={() => {
                 onClose();
                 onEdit(task);
@@ -65,6 +67,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             <Button
               variant={isCompleted ? 'subtle' : 'primary'}
               size="sm"
+              className="flex-1 sm:flex-none"
               onClick={() => {
                 onStatusChange(task.id, isCompleted ? 'pending' : 'completed');
               }}
@@ -80,7 +83,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
         {/* Title */}
         <div>
           <h2
-            className={`text-lg font-bold tracking-tight ${
+            className={`text-base sm:text-lg font-bold tracking-tight break-words ${
               isCompleted ? 'line-through text-slate-400' : 'text-slate-900'
             }`}
           >

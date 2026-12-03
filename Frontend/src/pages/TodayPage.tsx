@@ -47,9 +47,9 @@ export const TodayPage: React.FC = () => {
 
       {/* Progress banner */}
       {todayTasks.length > 0 && (
-        <div className="p-4 bg-white rounded-xl border border-slate-200/80 shadow-2xs flex items-center justify-between">
+        <div className="p-4 bg-white rounded-xl border border-slate-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center font-bold text-xs">
+            <div className="w-9 h-9 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center font-bold text-xs shrink-0">
               {Math.round((completedToday / todayTasks.length) * 100)}%
             </div>
             <div>
@@ -60,7 +60,7 @@ export const TodayPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="w-32 sm:w-48 bg-slate-100 rounded-full h-2 overflow-hidden">
+          <div className="w-full sm:w-48 bg-slate-100 rounded-full h-2 overflow-hidden">
             <div
               className="bg-amber-500 h-full rounded-full transition-all duration-300"
               style={{
