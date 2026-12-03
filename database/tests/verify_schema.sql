@@ -2,7 +2,7 @@
 -- Automated Schema & Constraint Verification Suite
 -- Target: MySQL 8.0.16+ | Database: todo_db
 --
--- Executes 22 automated schema validation tests + 1 MySQL version check (23 total).
+-- Executes 28 automated schema validation tests + 1 MySQL version check (29 total).
 -- Encapsulated in a stored procedure with scoped error handlers.
 -- Executed inside a transaction and rolled back to guarantee zero leftover test data.
 -- =============================================================================
@@ -720,6 +720,249 @@ BEGIN
         ELSE
             INSERT INTO test_results (test_num, test_name, status, details)
             VALUES (22, 'Seed data admin user and task ownership check', 'WARN', CONCAT('Advisory: Found ', admin_count, ' admin(s) with ', admin_task_count, ' task(s) (non-default seed state)'));
+        END IF;
+    END;
+
+    -- =========================================================================
+    -- Check 23: task_reassignments Table, Columns, and Index Exist
+    -- =========================================================================
+    BEGIN
+        DECLARE tbl_exists INT DEFAULT 0;
+        DECLARE total_cols INT DEFAULT 0;
+        DECLARE valid_cols INT DEFAULT 0;
+        DECLARE idx_exists INT DEFAULT 0;
+
+        SELECT COUNT(*) INTO tbl_exists
+        FROM information_schema.TABLES
+        WHERE table_schema = DATABASE()
+          AND table_name = 'task_reassignments'
+          AND table_type = 'BASE TABLE';
+
+        SELECT COUNT(*) INTO total_cols
+        FROM information_schema.COLUMNS
+        WHERE table_schema = DATABASE()
+          AND table_name = 'task_reassignments';
+
+        SELECT COUNT(*) INTO valid_cols
+        FROM information_schema.COLUMNS
+        WHERE table_schema = DATABASE()
+          AND table_name = 'task_reassignments'
+          AND (
+              (column_name = 'id' AND data_type = 'int' AND is_nullable = 'NO' AND extra LIKE '%auto_increment%')
+              OR (column_name = 'task_id' AND data_type = 'int' AND is_nullable = 'NO')
+              OR (column_name = 'from_user_id' AND data_type = 'int' AND is_nullable = 'YES')
+              OR (column_name = 'to_user_id' AND data_type = 'int' AND is_nullable = 'YES')
+              OR (column_name = 'reassigned_by' AND data_type = 'int' AND is_nullable = 'YES')
+              OR (column_name = 'reason' AND data_type = 'varchar' AND character_maximum_length = 255 AND is_nullable = 'YES')
+              OR (column_name = 'created_at' AND data_type = 'timestamp' AND is_nullable = 'NO')
+          );
+
+        SELECT COUNT(DISTINCT index_name) INTO idx_exists
+        FROM information_schema.STATISTICS s1
+        WHERE table_schema = DATABASE()
+          AND table_name = 'task_reassignments'
+          AND EXISTS (
+              SELECT 1 FROM information_schema.STATISTICS s2
+              WHERE s2.table_schema = s1.table_schema AND s2.table_name = s1.table_name AND s2.index_name = s1.index_name
+                AND s2.column_name = 'task_id' AND s2.seq_in_index = 1
+          )
+          AND EXISTS (
+              SELECT 1 FROM information_schema.STATISTICS s3
+              WHERE s3.table_schema = s1.table_schema AND s3.table_name = s1.table_name AND s3.index_name = s1.index_name
+                AND s3.column_name = 'created_at' AND s3.seq_in_index = 2
+          );
+
+        IF tbl_exists = 1 AND total_cols = 7 AND valid_cols = 7 AND idx_exists >= 1 THEN
+            INSERT INTO test_results (test_num, test_name, status, details)
+            VALUES (23, 'task_reassignments table, 7 columns, and index exist', 'PASS', 'Table, all 7 columns, and (task_id, created_at) index verified');
+        ELSE
+            INSERT INTO test_results (test_num, test_name, status, details)
+            VALUES (23, 'task_reassignments table, 7 columns, and index exist', 'FAIL', CONCAT('tbl=', tbl_exists, ', cols=', valid_cols, '/', total_cols, ', idx=', idx_exists));
+        END IF;
+    END;
+
+    -- =========================================================================
+    -- Check 24: task_reassignments Foreign Keys & Delete Rules
+    -- =========================================================================
+    BEGIN
+        DECLARE fk_task_cascade INT DEFAULT 0;
+        DECLARE fk_users_set_null INT DEFAULT 0;
+
+        SELECT COUNT(*) INTO fk_task_cascade
+        FROM information_schema.REFERENTIAL_CONSTRAINTS rc
+        JOIN information_schema.KEY_COLUMN_USAGE kcu
+          ON rc.constraint_schema = kcu.constraint_schema
+         AND rc.constraint_name = kcu.constraint_name
+        WHERE rc.constraint_schema = DATABASE()
+          AND rc.table_name = 'task_reassignments'
+          AND kcu.column_name = 'task_id'
+          AND rc.referenced_table_name = 'tasks'
+          AND rc.delete_rule = 'CASCADE';
+
+        SELECT COUNT(*) INTO fk_users_set_null
+        FROM information_schema.REFERENTIAL_CONSTRAINTS rc
+        JOIN information_schema.KEY_COLUMN_USAGE kcu
+          ON rc.constraint_schema = kcu.constraint_schema
+         AND rc.constraint_name = kcu.constraint_name
+        WHERE rc.constraint_schema = DATABASE()
+          AND rc.table_name = 'task_reassignments'
+          AND kcu.column_name IN ('from_user_id', 'to_user_id', 'reassigned_by')
+          AND rc.referenced_table_name = 'users'
+          AND rc.delete_rule = 'SET NULL';
+
+        IF fk_task_cascade = 1 AND fk_users_set_null = 3 THEN
+            INSERT INTO test_results (test_num, test_name, status, details)
+            VALUES (24, 'task_reassignments FK delete rules verified', 'PASS', 'CASCADE on task_id; SET NULL on from_user_id, to_user_id, reassigned_by');
+        ELSE
+            INSERT INTO test_results (test_num, test_name, status, details)
+            VALUES (24, 'task_reassignments FK delete rules verified', 'FAIL', CONCAT('task_cascade=', fk_task_cascade, ', users_set_null=', fk_users_set_null));
+        END IF;
+    END;
+
+    -- =========================================================================
+    -- Check 25: Deleting a Task Deletes Its Reassignment History Rows
+    -- =========================================================================
+    BEGIN
+        DECLARE v_u1 INT;
+        DECLARE v_u2 INT;
+        DECLARE v_admin INT;
+        DECLARE v_tid INT;
+        DECLARE hist_rem INT DEFAULT -1;
+        DECLARE err_flag INT DEFAULT 0;
+        DECLARE CONTINUE HANDLER FOR SQLEXCEPTION SET err_flag = 1;
+
+        INSERT INTO users (name, email, password_hash) VALUES ('Reassign Task Del U1', 'tr_tdel_1@example.com', 'h1');
+        SET v_u1 = LAST_INSERT_ID();
+        INSERT INTO users (name, email, password_hash) VALUES ('Reassign Task Del U2', 'tr_tdel_2@example.com', 'h2');
+        SET v_u2 = LAST_INSERT_ID();
+        INSERT INTO users (name, email, password_hash, role) VALUES ('Reassign Task Del Admin', 'tr_tdel_adm@example.com', 'h3', 'admin');
+        SET v_admin = LAST_INSERT_ID();
+
+        INSERT INTO tasks (user_id, title) VALUES (v_u2, 'Task to Delete With History');
+        SET v_tid = LAST_INSERT_ID();
+
+        INSERT INTO task_reassignments (task_id, from_user_id, to_user_id, reassigned_by, reason)
+        VALUES (v_tid, v_u1, v_u2, v_admin, 'Cascade delete test');
+
+        DELETE FROM tasks WHERE id = v_tid;
+
+        SELECT COUNT(*) INTO hist_rem FROM task_reassignments WHERE task_id = v_tid;
+
+        IF err_flag = 0 AND hist_rem = 0 THEN
+            INSERT INTO test_results (test_num, test_name, status, details)
+            VALUES (25, 'Deleting task cascades to task_reassignments', 'PASS', 'ON DELETE CASCADE removed task reassignment history rows');
+        ELSE
+            INSERT INTO test_results (test_num, test_name, status, details)
+            VALUES (25, 'Deleting task cascades to task_reassignments', 'FAIL', CONCAT('err=', err_flag, ', remaining=', hist_rem));
+        END IF;
+    END;
+
+    -- =========================================================================
+    -- Check 26: Deleting a User Sets User Columns to NULL and Keeps History Row
+    -- =========================================================================
+    BEGIN
+        DECLARE v_owner INT;
+        DECLARE v_from INT;
+        DECLARE v_to INT;
+        DECLARE v_admin INT;
+        DECLARE v_tid INT;
+        DECLARE v_rid INT;
+        DECLARE row_exists INT DEFAULT 0;
+        DECLARE f_val INT DEFAULT 999;
+        DECLARE t_val INT DEFAULT 999;
+        DECLARE a_val INT DEFAULT 999;
+        DECLARE err_flag INT DEFAULT 0;
+        DECLARE CONTINUE HANDLER FOR SQLEXCEPTION SET err_flag = 1;
+
+        INSERT INTO users (name, email, password_hash) VALUES ('History Task Owner', 'tr_udel_owner@example.com', 'h0');
+        SET v_owner = LAST_INSERT_ID();
+        INSERT INTO users (name, email, password_hash) VALUES ('History From User', 'tr_udel_from@example.com', 'h1');
+        SET v_from = LAST_INSERT_ID();
+        INSERT INTO users (name, email, password_hash) VALUES ('History To User', 'tr_udel_to@example.com', 'h2');
+        SET v_to = LAST_INSERT_ID();
+        INSERT INTO users (name, email, password_hash, role) VALUES ('History Admin User', 'tr_udel_adm@example.com', 'h3', 'admin');
+        SET v_admin = LAST_INSERT_ID();
+
+        INSERT INTO tasks (user_id, title) VALUES (v_owner, 'Task Preserved on Actor Deletion');
+        SET v_tid = LAST_INSERT_ID();
+
+        INSERT INTO task_reassignments (task_id, from_user_id, to_user_id, reassigned_by, reason)
+        VALUES (v_tid, v_from, v_to, v_admin, 'Set null test');
+        SET v_rid = LAST_INSERT_ID();
+
+        DELETE FROM users WHERE id IN (v_from, v_to, v_admin);
+
+        SELECT COUNT(*), from_user_id, to_user_id, reassigned_by
+        INTO row_exists, f_val, t_val, a_val
+        FROM task_reassignments
+        WHERE id = v_rid
+        GROUP BY from_user_id, to_user_id, reassigned_by;
+
+        IF err_flag = 0 AND row_exists = 1 AND f_val IS NULL AND t_val IS NULL AND a_val IS NULL THEN
+            INSERT INTO test_results (test_num, test_name, status, details)
+            VALUES (26, 'Deleting user sets user FKs to NULL and keeps history', 'PASS', 'ON DELETE SET NULL cleared from/to/admin columns and kept row');
+        ELSE
+            INSERT INTO test_results (test_num, test_name, status, details)
+            VALUES (26, 'Deleting user sets user FKs to NULL and keeps history', 'FAIL', CONCAT('exists=', row_exists, ', from=', IFNULL(f_val, 'NULL'), ', to=', IFNULL(t_val, 'NULL'), ', by=', IFNULL(a_val, 'NULL')));
+        END IF;
+    END;
+
+    -- =========================================================================
+    -- Check 27: Reason Longer Than 255 Characters Is Rejected in Strict Mode
+    -- =========================================================================
+    BEGIN
+        DECLARE v_uid INT;
+        DECLARE v_tid INT;
+        DECLARE err_flag INT DEFAULT 0;
+        DECLARE CONTINUE HANDLER FOR SQLEXCEPTION SET err_flag = 1;
+
+        INSERT INTO users (name, email, password_hash) VALUES ('Reason Len User', 'tr_reason_len@example.com', 'h1');
+        SET v_uid = LAST_INSERT_ID();
+
+        INSERT INTO tasks (user_id, title) VALUES (v_uid, 'Task for Reason Length Test');
+        SET v_tid = LAST_INSERT_ID();
+
+        INSERT INTO task_reassignments (task_id, from_user_id, to_user_id, reassigned_by, reason)
+        VALUES (v_tid, v_uid, v_uid, v_uid, REPEAT('a', 256));
+
+        IF err_flag = 1 THEN
+            INSERT INTO test_results (test_num, test_name, status, details)
+            VALUES (27, 'Reason > 255 characters rejected in strict mode', 'PASS', '256-char reason correctly rejected by VARCHAR(255) in strict mode');
+        ELSE
+            INSERT INTO test_results (test_num, test_name, status, details)
+            VALUES (27, 'Reason > 255 characters rejected in strict mode', 'FAIL', '256-char reason was incorrectly permitted');
+        END IF;
+    END;
+
+    -- =========================================================================
+    -- Check 28: created_at Is Filled Automatically on task_reassignments Insert
+    -- =========================================================================
+    BEGIN
+        DECLARE v_uid INT;
+        DECLARE v_tid INT;
+        DECLARE v_rid INT;
+        DECLARE v_created TIMESTAMP;
+        DECLARE err_flag INT DEFAULT 0;
+        DECLARE CONTINUE HANDLER FOR SQLEXCEPTION SET err_flag = 1;
+
+        INSERT INTO users (name, email, password_hash) VALUES ('CreatedAt User', 'tr_created_at@example.com', 'h1');
+        SET v_uid = LAST_INSERT_ID();
+
+        INSERT INTO tasks (user_id, title) VALUES (v_uid, 'Task for Reassignment Timestamp');
+        SET v_tid = LAST_INSERT_ID();
+
+        INSERT INTO task_reassignments (task_id, from_user_id, to_user_id, reassigned_by)
+        VALUES (v_tid, v_uid, v_uid, v_uid);
+        SET v_rid = LAST_INSERT_ID();
+
+        SELECT created_at INTO v_created FROM task_reassignments WHERE id = v_rid;
+
+        IF err_flag = 0 AND v_created IS NOT NULL THEN
+            INSERT INTO test_results (test_num, test_name, status, details)
+            VALUES (28, 'task_reassignments created_at filled automatically', 'PASS', CONCAT('created_at defaulted to ', DATE_FORMAT(v_created, '%Y-%m-%d %H:%i:%s')));
+        ELSE
+            INSERT INTO test_results (test_num, test_name, status, details)
+            VALUES (28, 'task_reassignments created_at filled automatically', 'FAIL', 'created_at was NULL or insert failed');
         END IF;
     END;
 

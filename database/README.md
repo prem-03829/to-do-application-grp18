@@ -2,22 +2,23 @@
 
 This directory contains the database architecture, Data Definition Language (DDL) schemas, schema migration scripts, deterministic seed data, optimized reference queries, automated schema verification tests, and Entity-Relationship (ER) models for the full-stack To-Do application. It serves as the single source of truth for the database tier while backend models and frontend client interfaces are being developed.
 
-Status: Schema complete, 23/23 verification tests passing, MySQL 8.0.44 tested.
+Status: Schema complete, 29/29 verification tests passing, MySQL 8.0.44 tested.
 
 ---
 
 ## 2. Features
 
-- Three normalized tables: `users`, `categories`, and `tasks` designed under Third Normal Form (3NF).
+- Four normalized tables: `users`, `categories`, `tasks`, and `task_reassignments` designed under Third Normal Form (3NF).
+- Task reassignment audit history: `task_reassignments` records admin task transfers (`from_user_id`, `to_user_id`, `reassigned_by`, `reason`, `created_at`) without altering the `tasks` table structure.
 - Role-based account modeling: Native `role` attribute on `users` with CHECK constraint supporting `'user'` and `'admin'` privileges.
 - Strict integrity constraints: Mandatory NOT NULL attributes, table-level UNIQUE constraints, and native CHECK constraints.
-- Automated referential integrity: Cascading deletions (`ON DELETE CASCADE`) for user-owned records and nullification (`ON DELETE SET NULL`) for category-associated tasks.
-- Performance indexing: Dedicated B-Tree indexes for single-column lookups (`user_id`, `due_date`) and composite filtering (`user_id`, `status`).
+- Automated referential integrity: Cascading deletions (`ON DELETE CASCADE`) for user-owned records and deleted tasks' reassignment history, and nullification (`ON DELETE SET NULL`) for category-associated tasks and deleted users in reassignment history.
+- Performance indexing: Dedicated B-Tree indexes for single-column lookups (`user_id`, `due_date`) and composite filtering (`user_id`, `status`), plus `(task_id, created_at)` on `task_reassignments`.
 - Per-user data isolation: Query design pattern enforcing `user_id` filtering on all operations to prevent cross-tenant data leaks.
-- Administrative monitoring: Dedicated system-wide analytics queries for admin oversight without violating regular user isolation boundaries.
+- Administrative monitoring: Dedicated system-wide analytics and reassignment audit queries for admin oversight without violating regular user isolation boundaries.
 - Incremental migrations: Forward schema migration scripts for existing databases alongside fresh full-schema DDL.
 - Idempotent scripts: Re-runnable `schema.sql` and `seed.sql` with deterministic sequence resets.
-- Zero-residual verification suite: Automated test harness running in an isolated transaction that tests 22 structural checks plus a version check and issues an explicit `ROLLBACK`.
+- Zero-residual verification suite: Automated test harness running in an isolated transaction that tests 28 structural checks plus a version check and issues an explicit `ROLLBACK`.
 - Backup and restore procedures: Platform-specific command patterns for lossless database snapshots and restoration.
 
 ---
@@ -36,7 +37,8 @@ database/
 ├── backup/
 │   └── todo_db.sql           Database backup dump generated via mysqldump (generated file).
 ├── migrations/
-│   └── 001_add_user_role.sql Forward migration to add role column to existing databases without data loss.
+│   ├── 001_add_user_role.sql             Forward migration to add role column to existing databases without data loss.
+│   └── 002_add_task_reassignments.sql    Forward migration to add task_reassignments table to existing databases.
 └── tests/
     ├── run_tests.md          Detailed test execution manual and output interpretation guide.
     └── verify_schema.sql     Automated SQL test suite running in a transaction with rollback.
@@ -71,6 +73,10 @@ erDiagram
     users ||--o{ categories : "creates (1:N, ON DELETE CASCADE)"
     users ||--o{ tasks : "owns (1:N, ON DELETE CASCADE)"
     categories ||--o{ tasks : "categorizes (1:N, ON DELETE SET NULL)"
+    tasks ||--o{ task_reassignments : "logs (1:N, ON DELETE CASCADE)"
+    users ||--o{ task_reassignments : "from_user (1:N, ON DELETE SET NULL)"
+    users ||--o{ task_reassignments : "to_user (1:N, ON DELETE SET NULL)"
+    users ||--o{ task_reassignments : "reassigned_by (1:N, ON DELETE SET NULL)"
 
     users {
         int id PK "AUTO_INCREMENT"
@@ -96,6 +102,16 @@ erDiagram
         varchar_10 priority "NOT NULL, DEFAULT 'medium'"
         date due_date "NULL"
         datetime created_at "NOT NULL, DEFAULT CURRENT_TIMESTAMP"
+    }
+
+    task_reassignments {
+        int id PK "AUTO_INCREMENT"
+        int task_id FK "NOT NULL -> tasks.id"
+        int from_user_id FK "NULL -> users.id"
+        int to_user_id FK "NULL -> users.id"
+        int reassigned_by FK "NULL -> users.id"
+        varchar_255 reason "NULL"
+        timestamp created_at "NOT NULL, DEFAULT CURRENT_TIMESTAMP"
     }
 ```
 
@@ -133,11 +149,25 @@ erDiagram
 | `due_date` | `DATE` | YES | None | NULL | Target deadline date (YYYY-MM-DD). |
 | `created_at` | `DATETIME` | NO | None | `CURRENT_TIMESTAMP` | System timestamp when record was inserted. |
 
+#### Table: `task_reassignments`
+
+| Column | Type | Nullable | Key / Constraint | Default | Description |
+| :--- | :--- | :---: | :--- | :--- | :--- |
+| `id` | `INT` | NO | PRIMARY KEY, AUTO_INCREMENT | None | Unique identifier for each reassignment history entry. |
+| `task_id` | `INT` | NO | FOREIGN KEY (`tasks.id`), ON DELETE CASCADE | None | Task that was reassigned; deleting the task deletes its history. |
+| `from_user_id` | `INT` | YES | FOREIGN KEY (`users.id`), ON DELETE SET NULL | NULL | Previous task owner before reassignment (nullable if deleted). |
+| `to_user_id` | `INT` | YES | FOREIGN KEY (`users.id`), ON DELETE SET NULL | NULL | New task owner after reassignment (nullable if deleted). |
+| `reassigned_by` | `INT` | YES | FOREIGN KEY (`users.id`), ON DELETE SET NULL | NULL | Admin user who performed the reassignment (nullable if deleted). |
+| `reason` | `VARCHAR(255)` | YES | None | NULL | Optional short explanation for the reassignment. |
+| `created_at` | `TIMESTAMP` | NO | None | `CURRENT_TIMESTAMP` | Timestamp when the reassignment occurred. |
+
 ### Relationships
 
 - `users` to `categories` (1:N): One user can create zero or more categories. Each category belongs to exactly one user.
 - `users` to `tasks` (1:N): One user can own zero or more tasks. Each task belongs to exactly one user.
 - `categories` to `tasks` (1:N optional): One category can group zero or more tasks. A task optionally belongs to zero or one category (`category_id` can be NULL).
+- `tasks` to `task_reassignments` (1:N): One task can have zero or more reassignment history entries. Deleting a task cascades to its reassignment history (`ON DELETE CASCADE`).
+- `users` to `task_reassignments` (0..1:N): `from_user_id`, `to_user_id`, and `reassigned_by` reference `users(id)` with `ON DELETE SET NULL`, preserving audit history if a user is deleted.
 
 ### Allowed Values
 
@@ -163,6 +193,7 @@ erDiagram
 | `idx_tasks_user_id` | `tasks` | `(user_id)` | Fast lookup of all tasks owned by a specific user (Query 1). |
 | `idx_tasks_user_id_status` | `tasks` | `(user_id, status)` | Fast lookup for status-filtered task lists and status count aggregations (Queries 2 and 7). |
 | `idx_tasks_due_date` | `tasks` | `(due_date)` | Accelerates sorting by deadline and filtering upcoming/overdue tasks (Query 4). |
+| `idx_task_reassignments_task_created` | `task_reassignments` | `(task_id, created_at)` | Fast chronological lookup of reassignment history for a specific task. |
 
 ---
 
@@ -195,18 +226,21 @@ Understanding which script to execute is critical to preventing unintentional da
 | :--- | :--- | :--- |
 | **Fresh Database Setup** | `database/schema.sql` | **Wipes and recreates all tables.** Issues `DROP TABLE IF EXISTS` statements. Used for initial setup on local development machines or clean test databases. |
 | **Existing Database with Live Data** | `database/migrations/001_add_user_role.sql` | **Preserves existing data.** Executes an `ALTER TABLE users ADD COLUMN role ...` statement to apply schema enhancements without dropping tables or losing user records. |
+| **Existing Database (Add Reassignment History)** | `database/migrations/002_add_task_reassignments.sql` | **Preserves existing data.** Executes `CREATE TABLE IF NOT EXISTS task_reassignments ...` to add reassignment history tracking without dropping tables or losing records. |
 
-### Running the Migration Script on an Existing Database
+### Running the Migration Scripts on an Existing Database
 
-If you already have a populated database and need to upgrade it with the `role` column:
+If you already have a populated database and need to upgrade it:
 
 - **Windows (PowerShell)**:
   ```powershell
   mysql -u root -p todo_db -e "source database/migrations/001_add_user_role.sql"
+  mysql -u root -p todo_db -e "source database/migrations/002_add_task_reassignments.sql"
   ```
 - **macOS / Linux**:
   ```bash
   mysql -u root -p todo_db < database/migrations/001_add_user_role.sql
+  mysql -u root -p todo_db < database/migrations/002_add_task_reassignments.sql
   ```
 
 ---
@@ -380,7 +414,7 @@ Execute the automated test harness from the repository root:
 
 *Note: The test suite must be run as `root` because it compiles and executes a temporary stored procedure (`verify_schema_suite`) requiring routine creation privileges.*
 
-### Automated Test Matrix (23 Checks)
+### Automated Test Matrix (29 Checks)
 
 | Check # | Verification Target | Expected Behavior |
 | :---: | :--- | :--- |
@@ -407,6 +441,12 @@ Execute the automated test harness from the repository root:
 | **20** | Admin Progress Row Count | Confirms admin user progress query returns exactly one row per registered user. |
 | **21** | Progress Status Sum Verification | Confirms pending + in_progress + completed task counts equal total tasks. |
 | **22** | Seed Data Admin Ownership | Confirms exactly 1 admin user with 0 owned tasks (WARN if custom data). |
+| **23** | `task_reassignments` Structure | Confirms `task_reassignments` table, all 7 columns, and `(task_id, created_at)` index exist. |
+| **24** | Reassignment FK Delete Rules | Confirms `CASCADE` on `task_id` and `SET NULL` on `from_user_id`, `to_user_id`, `reassigned_by`. |
+| **25** | Task Deletion Cascade | Confirms deleting a task removes its `task_reassignments` history rows. |
+| **26** | User Deletion Nullification | Confirms deleting a user sets `from_user_id`, `to_user_id`, `reassigned_by` to NULL and keeps the history row. |
+| **27** | Reason Max Length (Strict Mode) | Confirms a reason longer than 255 characters is rejected in strict mode. |
+| **28** | Automatic `created_at` | Confirms `created_at` is populated automatically on insert. |
 
 ### Interpreting Output
 
@@ -419,7 +459,7 @@ Expected Summary Output:
 +-------------+--------+--------+----------+
 | total_tests | passed | failed | warnings |
 +-------------+--------+--------+----------+
-|          23 |     23 |      0 |        0 |
+|          29 |     29 |      0 |        0 |
 +-------------+--------+--------+----------+
 ```
 
@@ -554,6 +594,13 @@ The table and column definitions below represent the strict schema contract for 
 | `tasks` | `priority` | `VARCHAR(10)` | NO | CHECK IN ('low', 'medium', 'high') | `'medium'` |
 | `tasks` | `due_date` | `DATE` | YES | None | NULL |
 | `tasks` | `created_at` | `DATETIME` | NO | None | `CURRENT_TIMESTAMP` |
+| `task_reassignments` | `id` | `INT` | NO | PRIMARY KEY, AUTO_INCREMENT | None |
+| `task_reassignments` | `task_id` | `INT` | NO | FK -> `tasks.id`, ON DELETE CASCADE | None |
+| `task_reassignments` | `from_user_id` | `INT` | YES | FK -> `users.id`, ON DELETE SET NULL | NULL |
+| `task_reassignments` | `to_user_id` | `INT` | YES | FK -> `users.id`, ON DELETE SET NULL | NULL |
+| `task_reassignments` | `reassigned_by` | `INT` | YES | FK -> `users.id`, ON DELETE SET NULL | NULL |
+| `task_reassignments` | `reason` | `VARCHAR(255)` | YES | None | NULL |
+| `task_reassignments` | `created_at` | `TIMESTAMP` | NO | None | `CURRENT_TIMESTAMP` |
 
 Important: Any schema changes must be agreed upon with the team in advance. Once approved, update `database/schema.sql`, re-run `database/tests/verify_schema.sql`, and update `database/er-diagram.md`.
 
